@@ -184,5 +184,30 @@ namespace QuiosqueBI.Tests.Services.Analise.Coleta
             registro["Codigo"].ToString().Should().Be("A100");
             registro["Observacao"].Should().BeNull();
         }
+
+        [Fact]
+        public async Task LerDadosDoArquivoAsync_ExtensaoNaoSuportada_DeveLancarArgumentException()
+        {
+            var arquivo = CriarFormFileCsv("conteudo qualquer", "dados.txt");
+
+            var act = () => _service.LerDadosDoArquivoAsync(arquivo);
+
+            await act.Should().ThrowAsync<ArgumentException>()
+                .WithMessage("*não suportada*");
+        }
+
+        [Fact]
+        public async Task LerDadosDoArquivoAsync_CsvComPontoEVirgula_DeveDetectarDelimitador()
+        {
+            var csv = "Data;Produto;Valor\n2025-01-01;Agua;5,00\n";
+            var arquivo = CriarFormFileCsv(csv, "vendas.csv");
+
+            var resultado = await _service.LerDadosDoArquivoAsync(arquivo);
+
+            resultado.Headers.Should().Equal("Data", "Produto", "Valor");
+            var registros = resultado.Records.ToList();
+            registros.Should().HaveCount(1);
+            ((IDictionary<string, object>)registros[0])["Produto"].Should().Be("Agua");
+        }
     }
 }
