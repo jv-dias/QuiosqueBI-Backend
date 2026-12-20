@@ -1,215 +1,213 @@
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using QuiosqueBI.API.Controllers;
 using QuiosqueBI.API.Models;
 using QuiosqueBI.API.Services.Analise;
 using System.Security.Claims;
 
-namespace QuiosqueBI.Tests.Controllers
+namespace QuiosqueBI.Tests.Controllers;
+
+public class AnaliseControllerTests
 {
-    public class AnaliseControllerTests
+    private static ClaimsPrincipal CriarClaimsPrincipalUsuario(string userId = "user-guid-123")
     {
-        private static ClaimsPrincipal CriarClaimsPrincipalUsuario(string userId = "user-guid-123")
+        return new ClaimsPrincipal(new ClaimsIdentity(new[]
         {
-            return new ClaimsPrincipal(new ClaimsIdentity(new[]
+            new Claim(ClaimTypes.NameIdentifier, userId),
+            new Claim(ClaimTypes.Name, "Usuario-Teste")
+        }, "TestAuthType"));
+    }
+
+    private static IFormFile CriarArquivoMock(string nomeArquivo = "vendas.csv", long tamanhoBytes = 128)
+    {
+        var mock = new Mock<IFormFile>();
+        mock.Setup(f => f.FileName).Returns(nomeArquivo);
+        mock.Setup(f => f.Length).Returns(tamanhoBytes);
+        return mock.Object;
+    }
+
+    private static AnaliseController CriarControllerComUsuario(
+        Mock<IAnaliseOrquestradorService> orquestradorMock,
+        ClaimsPrincipal? user = null)
+    {
+        var usuario = user ?? CriarClaimsPrincipalUsuario();
+        return new AnaliseController(orquestradorMock.Object, NullLogger<AnaliseController>.Instance)
+        {
+            ControllerContext = new ControllerContext
             {
-                new Claim(ClaimTypes.NameIdentifier, userId),
-                new Claim(ClaimTypes.Name, "Usuario-Teste")
-            }, "TestAuthType"));
-        }
+                HttpContext = new DefaultHttpContext { User = usuario }
+            }
+        };
+    }
 
-        private static AnaliseController CriarControllerComUsuario(
-            Mock<IAnaliseOrquestradorService> orquestradorMock,
-            ClaimsPrincipal? user = null)
+    [Fact]
+    public async Task Upload_Sucesso_DeveRetornarOk200ComDtoResultados()
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        var arquivo = CriarArquivoMock("vendas.csv", 1024);
+        var contexto = "Análise de vendas";
+
+        var listaResultados = new List<ResultadoGrafico>
         {
-            var usuario = user ?? CriarClaimsPrincipalUsuario();
-            var controller = new AnaliseController(orquestradorMock.Object)
-            {
-                ControllerContext = new ControllerContext
-                {
-                    HttpContext = new DefaultHttpContext { User = usuario }
-                }
-            };
-            return controller;
-        }
+            new() { Titulo = "Vendas por Categoria", TipoGrafico = "pizza", Dados = new List<object>() }
+        };
 
-        [Fact]
-        public async Task Upload_Sucesso_DeveRetornarOk200ComResultados()
-        {
-            // Arrange
-            var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
-            var arquivoMock = new Mock<IFormFile>();
-            var contexto = "Análise de vendas";
+        orquestradorMock.Setup(o => o.ExecutarAnaliseCompletaAsync(
+                arquivo, contexto, It.IsAny<ClaimsPrincipal>()))
+            .ReturnsAsync(listaResultados);
 
-            var listaResultados = new List<ResultadoGrafico>
-            {
-                new ResultadoGrafico
-                {
-                    Titulo = "Vendas por Categoria",
-                    TipoGrafico = "pie",
-                    Dados = new List<object>()
-                }
-            };
+        var controller = CriarControllerComUsuario(orquestradorMock);
 
-            orquestradorMock.Setup(o => o.ExecutarAnaliseCompletaAsync(
-                arquivoMock.Object, contexto, It.IsAny<ClaimsPrincipal>()))
-                .ReturnsAsync(listaResultados);
+        var resultado = await controller.Upload(arquivo, contexto);
 
-            var controller = CriarControllerComUsuario(orquestradorMock);
+        var okResult = resultado.Should().BeOfType<OkObjectResult>().Subject;
+        var dto = okResult.Value.Should().BeOfType<ResultadoAnaliseDto>().Subject;
+        dto.Resultados.Should().HaveCount(1);
+        dto.Resultados[0].Titulo.Should().Be("Vendas por Categoria");
+    }
 
-            // Act
-            var resultado = await controller.Upload(arquivoMock.Object, contexto);
+    [Theory]
+    [InlineData("script.exe", 100)]
+    [InlineData("dados.txt", 100)]
+    [InlineData("vazio.csv", 0)]
+    [InlineData("gigante.csv", 21 * 1024 * 1024)]
+    public async Task Upload_ArquivoInvalido_DeveRetornarBadRequest400(string nomeArquivo, long tamanhoBytes)
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        var arquivo = CriarArquivoMock(nomeArquivo, tamanhoBytes);
+        var controller = CriarControllerComUsuario(orquestradorMock);
 
-            // Assert
-            var okResult = resultado.Should().BeOfType<OkObjectResult>().Subject;
-            okResult.StatusCode.Should().Be(200);
+        var resultado = await controller.Upload(arquivo, "Contexto válido");
 
-            var valor = okResult.Value;
-            valor.Should().NotBeNull();
-            var propResultados = valor!.GetType().GetProperty("Resultados");
-            propResultados.Should().NotBeNull();
-            var resultadosObtidos = propResultados!.GetValue(valor) as List<ResultadoGrafico>;
-            resultadosObtidos.Should().NotBeNull();
-            resultadosObtidos.Should().HaveCount(1);
-            resultadosObtidos![0].Titulo.Should().Be("Vendas por Categoria");
-        }
+        resultado.Should().BeOfType<BadRequestObjectResult>();
+        orquestradorMock.Verify(o => o.ExecutarAnaliseCompletaAsync(
+            It.IsAny<IFormFile>(), It.IsAny<string>(), It.IsAny<ClaimsPrincipal>()), Times.Never);
+    }
 
-        [Fact]
-        public async Task Upload_ExcecaoInterna_DeveRetornarStatus500ComMensagemDeErro()
-        {
-            // Arrange
-            var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
-            var arquivoMock = new Mock<IFormFile>();
+    [Fact]
+    public async Task Upload_ExcecaoInterna_DeveRetornarStatus500SemExporMensagemInterna()
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        var arquivo = CriarArquivoMock("vendas.csv", 256);
 
-            orquestradorMock.Setup(o => o.ExecutarAnaliseCompletaAsync(
+        orquestradorMock.Setup(o => o.ExecutarAnaliseCompletaAsync(
                 It.IsAny<IFormFile>(), It.IsAny<string>(), It.IsAny<ClaimsPrincipal>()))
-                .ThrowsAsync(new InvalidOperationException("Falha na API da IA Gemini"));
+            .ThrowsAsync(new InvalidOperationException("Detalhe sensível interno"));
 
-            var controller = CriarControllerComUsuario(orquestradorMock);
+        var controller = CriarControllerComUsuario(orquestradorMock);
 
-            // Act
-            var resultado = await controller.Upload(arquivoMock.Object, "Contexto");
+        var resultado = await controller.Upload(arquivo, "Contexto");
 
-            // Assert
-            var statusResult = resultado.Should().BeOfType<ObjectResult>().Subject;
-            statusResult.StatusCode.Should().Be(500);
-            statusResult.Value.Should().Be("Ocorreu um erro interno: Falha na API da IA Gemini");
-        }
+        var statusResult = resultado.Should().BeOfType<ObjectResult>().Subject;
+        statusResult.StatusCode.Should().Be(500);
+        statusResult.Value!.ToString().Should().NotContain("Detalhe sensível interno");
+    }
 
-        [Fact]
-        public async Task ListarHistorico_Sucesso_DeveRetornarOk200ComHistorico()
+    [Fact]
+    public async Task Upload_NaoAutenticado_DeveRetornarUnauthorized401()
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        var arquivo = CriarArquivoMock("vendas.csv", 256);
+
+        orquestradorMock.Setup(o => o.ExecutarAnaliseCompletaAsync(
+                It.IsAny<IFormFile>(), It.IsAny<string>(), It.IsAny<ClaimsPrincipal>()))
+            .ThrowsAsync(new UnauthorizedAccessException("Usuário não autenticado."));
+
+        var controller = CriarControllerComUsuario(orquestradorMock);
+
+        var resultado = await controller.Upload(arquivo, "Contexto");
+
+        resultado.Should().BeOfType<UnauthorizedObjectResult>();
+    }
+
+    [Fact]
+    public async Task ListarHistorico_Sucesso_DeveRetornarOk200ComListaDtos()
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        var historicoEsperado = new List<AnaliseSalvaResumoDto>
         {
-            // Arrange
-            var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
-            var historicoEsperado = new List<AnaliseSalva>
-            {
-                new AnaliseSalva { Id = 1, UserId = "user-1", Contexto = "Análise 1", DataCriacao = DateTime.UtcNow },
-                new AnaliseSalva { Id = 2, UserId = "user-1", Contexto = "Análise 2", DataCriacao = DateTime.UtcNow }
-            };
+            new(1, "Análise 1", DateTime.UtcNow, "[]"),
+            new(2, "Análise 2", DateTime.UtcNow, "[]")
+        };
 
-            orquestradorMock.Setup(o => o.ListarHistoricoAsync(It.IsAny<ClaimsPrincipal>()))
-                .ReturnsAsync(historicoEsperado);
+        orquestradorMock.Setup(o => o.ListarHistoricoAsync(It.IsAny<ClaimsPrincipal>()))
+            .ReturnsAsync(historicoEsperado);
 
-            var controller = CriarControllerComUsuario(orquestradorMock);
+        var controller = CriarControllerComUsuario(orquestradorMock);
 
-            // Act
-            var resultado = await controller.ListarHistorico();
+        var resultado = await controller.ListarHistorico();
 
-            // Assert
-            var okResult = resultado.Should().BeOfType<OkObjectResult>().Subject;
-            okResult.StatusCode.Should().Be(200);
+        var okResult = resultado.Should().BeOfType<OkObjectResult>().Subject;
+        var listaRetornada = okResult.Value.Should().BeAssignableTo<List<AnaliseSalvaResumoDto>>().Subject;
+        listaRetornada.Should().HaveCount(2);
+        listaRetornada[0].Contexto.Should().Be("Análise 1");
+    }
 
-            var listaRetornada = okResult.Value.Should().BeAssignableTo<List<AnaliseSalva>>().Subject;
-            listaRetornada.Should().HaveCount(2);
-            listaRetornada[0].Contexto.Should().Be("Análise 1");
-        }
+    [Fact]
+    public async Task ListarHistorico_ExcecaoInterna_DeveRetornarStatus500()
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        orquestradorMock.Setup(o => o.ListarHistoricoAsync(It.IsAny<ClaimsPrincipal>()))
+            .ThrowsAsync(new Exception("Falha de conexão com PostgreSQL"));
 
-        [Fact]
-        public async Task ListarHistorico_ExcecaoInterna_DeveRetornarStatus500()
-        {
-            // Arrange
-            var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
-            orquestradorMock.Setup(o => o.ListarHistoricoAsync(It.IsAny<ClaimsPrincipal>()))
-                .ThrowsAsync(new Exception("Falha de conexão com PostgreSQL"));
+        var controller = CriarControllerComUsuario(orquestradorMock);
 
-            var controller = CriarControllerComUsuario(orquestradorMock);
+        var resultado = await controller.ListarHistorico();
 
-            // Act
-            var resultado = await controller.ListarHistorico();
+        var statusResult = resultado.Should().BeOfType<ObjectResult>().Subject;
+        statusResult.StatusCode.Should().Be(500);
+        statusResult.Value!.ToString().Should().NotContain("PostgreSQL");
+    }
 
-            // Assert
-            var statusResult = resultado.Should().BeOfType<ObjectResult>().Subject;
-            statusResult.StatusCode.Should().Be(500);
-            statusResult.Value.Should().Be("Ocorreu um erro interno: Falha de conexão com PostgreSQL");
-        }
+    [Fact]
+    public async Task ObterAnalisePorId_AnaliseExistente_DeveRetornarOk200ComDto()
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        var analiseEsperada = new AnaliseSalvaResumoDto(42, "Relatório de Q3", DateTime.UtcNow, "{}");
 
-        [Fact]
-        public async Task ObterAnalisePorId_AnaliseExistente_DeveRetornarOk200ComAnalise()
-        {
-            // Arrange
-            var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
-            var analiseEsperada = new AnaliseSalva
-            {
-                Id = 42,
-                UserId = "user-1",
-                Contexto = "Relatório de Q3",
-                ResultadosJson = "{}"
-            };
+        orquestradorMock.Setup(o => o.ObterAnalisePorIdAsync(42, It.IsAny<ClaimsPrincipal>()))
+            .ReturnsAsync(analiseEsperada);
 
-            orquestradorMock.Setup(o => o.ObterAnalisePorIdAsync(42, It.IsAny<ClaimsPrincipal>()))
-                .ReturnsAsync(analiseEsperada);
+        var controller = CriarControllerComUsuario(orquestradorMock);
 
-            var controller = CriarControllerComUsuario(orquestradorMock);
+        var resultado = await controller.ObterAnalisePorId(42);
 
-            // Act
-            var resultado = await controller.ObterAnalisePorId(42);
+        var okResult = resultado.Should().BeOfType<OkObjectResult>().Subject;
+        var analiseRetornada = okResult.Value.Should().BeOfType<AnaliseSalvaResumoDto>().Subject;
+        analiseRetornada.Id.Should().Be(42);
+        analiseRetornada.Contexto.Should().Be("Relatório de Q3");
+    }
 
-            // Assert
-            var okResult = resultado.Should().BeOfType<OkObjectResult>().Subject;
-            okResult.StatusCode.Should().Be(200);
+    [Fact]
+    public async Task ObterAnalisePorId_AnaliseInexistente_DeveRetornarNotFound404()
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        orquestradorMock.Setup(o => o.ObterAnalisePorIdAsync(999, It.IsAny<ClaimsPrincipal>()))
+            .ReturnsAsync((AnaliseSalvaResumoDto?)null);
 
-            var analiseRetornada = okResult.Value.Should().BeAssignableTo<AnaliseSalva>().Subject;
-            analiseRetornada.Id.Should().Be(42);
-            analiseRetornada.Contexto.Should().Be("Relatório de Q3");
-        }
+        var controller = CriarControllerComUsuario(orquestradorMock);
 
-        [Fact]
-        public async Task ObterAnalisePorId_AnaliseInexistenteOuDeOutroUsuario_DeveRetornarNotFound404()
-        {
-            // Arrange
-            var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
-            orquestradorMock.Setup(o => o.ObterAnalisePorIdAsync(999, It.IsAny<ClaimsPrincipal>()))
-                .ReturnsAsync((AnaliseSalva?)null);
+        var resultado = await controller.ObterAnalisePorId(999);
 
-            var controller = CriarControllerComUsuario(orquestradorMock);
+        resultado.Should().BeOfType<NotFoundResult>();
+    }
 
-            // Act
-            var resultado = await controller.ObterAnalisePorId(999);
+    [Fact]
+    public async Task ObterAnalisePorId_ExcecaoInterna_DeveRetornarStatus500()
+    {
+        var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
+        orquestradorMock.Setup(o => o.ObterAnalisePorIdAsync(42, It.IsAny<ClaimsPrincipal>()))
+            .ThrowsAsync(new Exception("Erro de I/O"));
 
-            // Assert
-            var notFound = resultado.Should().BeOfType<NotFoundResult>().Subject;
-            notFound.StatusCode.Should().Be(404);
-        }
+        var controller = CriarControllerComUsuario(orquestradorMock);
 
-        [Fact]
-        public async Task ObterAnalisePorId_ExcecaoInterna_DeveRetornarStatus500()
-        {
-            // Arrange
-            var orquestradorMock = new Mock<IAnaliseOrquestradorService>();
-            orquestradorMock.Setup(o => o.ObterAnalisePorIdAsync(42, It.IsAny<ClaimsPrincipal>()))
-                .ThrowsAsync(new Exception("Erro de I/O"));
+        var resultado = await controller.ObterAnalisePorId(42);
 
-            var controller = CriarControllerComUsuario(orquestradorMock);
-
-            // Act
-            var resultado = await controller.ObterAnalisePorId(42);
-
-            // Assert
-            var statusResult = resultado.Should().BeOfType<ObjectResult>().Subject;
-            statusResult.StatusCode.Should().Be(500);
-            statusResult.Value.Should().Be("Ocorreu um erro interno: Erro de I/O");
-        }
+        var statusResult = resultado.Should().BeOfType<ObjectResult>().Subject;
+        statusResult.StatusCode.Should().Be(500);
+        statusResult.Value!.ToString().Should().NotContain("Erro de I/O");
     }
 }

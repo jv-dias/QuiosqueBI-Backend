@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
+using QuiosqueBI.API.Models;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -18,25 +18,28 @@ public class AuthService : IAuthService
         _configuration = configuration;
     }
 
-    public async Task<IActionResult> RegisterAsync(string nome, string sobrenome, string email, string password)
+    public async Task<ResultadoAutenticacaoDto> RegisterAsync(string nome, string sobrenome, string email, string password)
     {
         var userExists = await _userManager.FindByEmailAsync(email);
         if (userExists != null)
-            return new ConflictObjectResult(new { Message = "Usuário já existe!" });
+        {
+            return new ResultadoAutenticacaoDto(
+                Sucesso: false,
+                Mensagem: "Usuário já existe!",
+                TipoErro: TipoErroAutenticacao.Conflito);
+        }
 
-        // Gera o UserName base
         var baseUserName = $"{nome}-{sobrenome}";
         var userName = baseUserName;
         int suffix = 1;
 
-        // Garante unicidade do UserName adicionando um número se necessário
         while (await _userManager.FindByNameAsync(userName) != null)
         {
             userName = $"{baseUserName}{suffix}";
             suffix++;
         }
 
-        var user = new IdentityUser()
+        var user = new IdentityUser
         {
             Email = email,
             SecurityStamp = Guid.NewGuid().ToString(),
@@ -45,25 +48,34 @@ public class AuthService : IAuthService
 
         var result = await _userManager.CreateAsync(user, password);
         if (!result.Succeeded)
-            return new ObjectResult(new { Message = "Falha ao criar usuário!", Errors = result.Errors })
-            {
-                StatusCode = 500
-            };
+        {
+            return new ResultadoAutenticacaoDto(
+                Sucesso: false,
+                Mensagem: "Falha ao criar usuário!",
+                TipoErro: TipoErroAutenticacao.Validacao,
+                Erros: result.Errors);
+        }
 
         await _userManager.AddToRoleAsync(user, "Usuario");
 
-        return new OkObjectResult(new { Message = "Usuário criado com sucesso!" });
+        return new ResultadoAutenticacaoDto(
+            Sucesso: true,
+            Mensagem: "Usuário criado com sucesso!");
     }
 
-    public async Task<IActionResult> LoginAsync(string email, string password)
+    public async Task<ResultadoAutenticacaoDto> LoginAsync(string email, string password)
     {
         var user = await _userManager.FindByEmailAsync(email);
         if (user != null && await _userManager.CheckPasswordAsync(user, password))
         {
             var token = GerarTokenJwt(user);
-            return new OkObjectResult(new { token });
+            return new ResultadoAutenticacaoDto(Sucesso: true, Token: token);
         }
-        return new UnauthorizedObjectResult(new { Message = "Credenciais inválidas." });
+
+        return new ResultadoAutenticacaoDto(
+            Sucesso: false,
+            Mensagem: "Credenciais inválidas.",
+            TipoErro: TipoErroAutenticacao.CredenciaisInvalidas);
     }
 
     private string GerarTokenJwt(IdentityUser user)
@@ -76,7 +88,9 @@ public class AuthService : IAuthService
             new Claim(ClaimTypes.Name, user.UserName ?? string.Empty)
         };
 
-        var authSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["Jwt:SecretKey"] ?? throw new InvalidOperationException("JWT SecretKey not configured")));
+        var secretKey = _configuration["Jwt:SecretKey"]
+            ?? throw new InvalidOperationException("Chave Jwt:SecretKey não configurada.");
+        var authSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
 
         var token = new JwtSecurityToken(
             issuer: _configuration["Jwt:Issuer"],
