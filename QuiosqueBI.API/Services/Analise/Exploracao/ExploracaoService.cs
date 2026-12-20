@@ -14,6 +14,7 @@ public class ExploracaoService : IExploracaoService
     private const int LimiteMaximoSugestoes = 10;
     private const int LimiteTopCategorias = 7;
     private const int LimiteDiasAntesAgruparPorMes = 31;
+    private const string ModeloGemini = "gemini-3.5-flash-lite";
     private static readonly CultureInfo CulturaPtBr = new("pt-BR");
 
     private readonly IConfiguration _configuration;
@@ -167,7 +168,7 @@ public class ExploracaoService : IExploracaoService
         var apiKey = _configuration["Gemini:ApiKey"] ?? throw new InvalidOperationException("Chave da API do Gemini não configurada.");
 
         var googleAi = new GoogleAI(apiKey);
-        var model = googleAi.GenerativeModel(Model.Gemini25Flash);
+        var model = googleAi.GenerativeModel(ModeloGemini);
 
         var promptText = MontarPromptPlanoAnalise(perfilColunas, contexto);
 
