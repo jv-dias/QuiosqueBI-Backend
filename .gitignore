@@ -56,7 +56,12 @@ nunit-*.xml
 # Sensitive files
 /QuiosqueBI.API/appsettings.json
 /QuiosqueBI.API/appsettings.Development.json
+.env
+.env.*
 .vs/
+.idea/
+**/.idea/
+*.iml
 
 # AI Agent Rules & Configuration
 [Aa]gents.md
