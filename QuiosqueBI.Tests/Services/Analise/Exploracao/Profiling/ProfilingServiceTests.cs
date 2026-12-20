@@ -185,5 +185,52 @@ namespace QuiosqueBI.Tests.Services.Analise.Exploracao.Profiling
             // Assert
             perfis.Should().BeEmpty();
         }
+
+        [Theory]
+        [InlineData(200, 200)]     // Planilha pequena: 100%
+        [InlineData(400, 400)]     // Limite superior da faixa pequena
+        [InlineData(1000, 278)]    // Faixa média: Cochran ajustado (384,16 / (1 + 383,16/1000) = 277,74 -> 278)
+        [InlineData(5000, 357)]    // Faixa média: Cochran ajustado (384,16 / (1 + 383,16/5000) = 356,82 -> 357)
+        [InlineData(10000, 370)]   // Faixa média: limite superior
+        [InlineData(15000, 1000)]  // Planilha grande: teto de 1.000 linhas
+        public void ExtrairAmostraEstatistica_TresFaixas_DeveRespeitarTamanhoEsperado(int totalLinhas, int esperado)
+        {
+            var registros = new List<IDictionary<string, object>>(totalLinhas);
+            for (int i = 0; i < totalLinhas; i++)
+            {
+                registros.Add(new Dictionary<string, object> { ["Col"] = i.ToString() });
+            }
+
+            var amostra = _sut.ExtrairAmostraEstatistica(registros, totalLinhas);
+
+            amostra.Should().HaveCount(esperado);
+        }
+
+        [Fact]
+        public void AnalisarColunas_ComCamelCaseENomesNaoPessoais_DeveAplicarHeuristicasCorretas()
+        {
+            var headers = new[] { "idProduto", "nome_produto", "nome_cliente", "tipo_cliente", "Valor" };
+            var rows = new List<dynamic>();
+
+            for (int i = 0; i < 20; i++)
+            {
+                dynamic r = new ExpandoObject();
+                var d = (IDictionary<string, object>)r;
+                d["idProduto"] = (1000 + i).ToString();
+                d["nome_produto"] = $"Item_{i % 4}";
+                d["nome_cliente"] = $"Pessoa_{i}";
+                d["tipo_cliente"] = i % 2 == 0 ? "Varejo" : "Atacado";
+                d["Valor"] = "R$ 0,00";
+                rows.Add(r);
+            }
+
+            var perfis = _sut.AnalisarColunas(new DadosArquivo.RDadosArquivo(headers, rows));
+
+            perfis.First(p => p.Nome == "idProduto").TipoSemantico.Should().Be(TipoSemanticoColuna.TextoIdentificador);
+            perfis.First(p => p.Nome == "nome_produto").ExemplosAmostra.Should().NotContain("[Anonimizado LGPD]");
+            perfis.First(p => p.Nome == "tipo_cliente").ExemplosAmostra.Should().NotContain("[Anonimizado LGPD]");
+            perfis.First(p => p.Nome == "nome_cliente").ExemplosAmostra.Should().ContainSingle().Which.Should().Be("[Anonimizado LGPD]");
+            perfis.First(p => p.Nome == "Valor").TipoSemantico.Should().Be(TipoSemanticoColuna.NumericoMonetario);
+        }
     }
 }
