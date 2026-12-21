@@ -1,6 +1,6 @@
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services.Analise.Exploracao
+namespace CuiDados.API.Services.Analise.Exploracao
 {
 	public interface IExploracaoService
 	{

@@ -1,11 +1,11 @@
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
-using QuiosqueBI.API.Controllers;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services;
+using CuiDados.API.Controllers;
+using CuiDados.API.Models;
+using CuiDados.API.Services;
 
-namespace QuiosqueBI.Tests.Controllers;
+namespace CuiDados.Tests.Controllers;
 
 public class AuthControllerTests
 {

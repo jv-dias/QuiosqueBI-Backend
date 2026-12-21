@@ -1,19 +1,21 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Moq;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Exploracao;
-using QuiosqueBI.API.Services.Analise.Exploracao.Profiling;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Exploracao;
+using CuiDados.API.Services.Analise.Exploracao.Estatistica;
+using CuiDados.API.Services.Analise.Exploracao.Profiling;
+using CuiDados.API.Services.Analise.Preparacao;
 using Xunit;
 
-namespace QuiosqueBI.Tests.Services.Analise.Exploracao
+namespace CuiDados.Tests.Services.Analise.Exploracao
 {
     public class ExploracaoServiceTests
     {
         private readonly Mock<IConfiguration> _configMock;
         private readonly Mock<IPreparacaoService> _preparacaoMock;
         private readonly Mock<IProfilingService> _profilingMock;
+        private readonly Mock<IEstatisticaDescritivaService> _estatisticaMock;
         private readonly ExploracaoService _sut;
 
         public ExploracaoServiceTests()
@@ -21,11 +23,13 @@ namespace QuiosqueBI.Tests.Services.Analise.Exploracao
             _configMock = new Mock<IConfiguration>();
             _preparacaoMock = new Mock<IPreparacaoService>();
             _profilingMock = new Mock<IProfilingService>();
+            _estatisticaMock = new Mock<IEstatisticaDescritivaService>();
 
             _sut = new ExploracaoService(
                 _configMock.Object,
                 _preparacaoMock.Object,
-                _profilingMock.Object
+                _profilingMock.Object,
+                _estatisticaMock.Object
             );
         }
 
@@ -380,7 +384,167 @@ namespace QuiosqueBI.Tests.Services.Analise.Exploracao
             prompt.Should().Contain("- Coluna [5]: \"observacao\" | Papel: Texto Livre/Narrativo (Não recomendado para agrupamento) | Exemplos: [nenhum]");
             prompt.Should().Contain("\"indice_dimensao\": <numero_do_indice_da_dimensao>");
             prompt.Should().Contain("\"indice_metrica\": <numero_do_indice_da_metrica>");
+            prompt.Should().Contain("graficos_elegiveis:");
+            prompt.Should().Contain("\"tipo_grafico\": \"histograma\"");
+            prompt.Should().Contain("\"indice_dimensao\": null");
             prompt.Should().EndWith("]");
+        }
+
+        [Theory]
+        [InlineData(TipoSemanticoColuna.TextoIdentificador)]
+        [InlineData(TipoSemanticoColuna.TextoLivre)]
+        public void ProcessarERefinarPlanoAnalise_ComIdentificadorOuTextoLivreComoDimensao_DeveRejeitar(TipoSemanticoColuna tipoProibido)
+        {
+            var headers = new[] { "ColunaProibida", "Valor" };
+            var perfis = new List<PerfilColuna>
+            {
+                new(0, "ColunaProibida", tipoProibido, 50, 1.0, new List<string>(), false, false, 50, new List<string>()),
+                new(1, "Valor", TipoSemanticoColuna.NumericoMonetario, 40, 0.8, new List<string>(), true, false, 40, new List<string> { "histograma" })
+            };
+
+            var json = """
+                [
+                  {
+                    "titulo_grafico": "Alucinação por ID/Texto",
+                    "tipo_grafico": "barras",
+                    "indice_dimensao": 0,
+                    "indice_metrica": 1
+                  }
+                ]
+                """;
+
+            var resultado = _sut.ProcessarERefinarPlanoAnalise(json, headers, perfis);
+
+            resultado.Should().BeNull();
+        }
+
+        [Fact]
+        public void ProcessarERefinarPlanoAnalise_DeveImporAllowlistGraficosElegiveisEHistogramaUnivariado()
+        {
+            var headers = new[] { "Regiao", "Produto", "Valor", "TaxaFixa" };
+            var perfis = new List<PerfilColuna>
+            {
+                new(0, "Regiao", TipoSemanticoColuna.TextoCategoria, 4, 0.1, new List<string>(), false, true, 4, new List<string> { "barras", "pizza", "pareto", "boxplot" }),
+                new(1, "Produto", TipoSemanticoColuna.TextoCategoria, 15, 0.2, new List<string>(), false, true, 15, new List<string> { "barras", "pareto" }),
+                new(2, "Valor", TipoSemanticoColuna.NumericoMonetario, 100, 0.9, new List<string>(), true, false, 100, new List<string> { "histograma" }),
+                new(3, "TaxaFixa", TipoSemanticoColuna.NumericoQuantidade, 1, 0.01, new List<string>(), true, false, 1, new List<string>())
+            };
+
+            var json = """
+                [
+                  { "titulo_grafico": "Distribuição por Região", "tipo_grafico": "boxplot", "indice_dimensao": 0, "indice_metrica": 2 },
+                  { "titulo_grafico": "Pareto de Produtos", "tipo_grafico": "pareto", "indice_dimensao": 1, "indice_metrica": 2 },
+                  { "titulo_grafico": "Pizza proibida em 15 produtos", "tipo_grafico": "pizza", "indice_dimensao": 1, "indice_metrica": 2 },
+                  { "titulo_grafico": "Distribuição de Valores", "tipo_grafico": "histograma", "indice_dimensao": null, "indice_metrica": 2 },
+                  { "titulo_grafico": "Histograma proibido em constante", "tipo_grafico": "histograma", "indice_dimensao": null, "indice_metrica": 3 }
+                ]
+                """;
+
+            var resultado = _sut.ProcessarERefinarPlanoAnalise(json, headers, perfis);
+
+            resultado.Should().NotBeNull();
+            resultado.Should().HaveCount(4);
+            resultado![0].tipo_grafico.Should().Be("boxplot");
+            resultado[1].tipo_grafico.Should().Be("pareto");
+            resultado[2].tipo_grafico.Should().Be("barras"); // Fallback da pizza não elegível
+            resultado[3].tipo_grafico.Should().Be("histograma");
+            resultado[3].indice_dimensao.Should().BeNull();
+        }
+
+        [Fact]
+        public void ExecutarPlanoAnalise_ComBoxPlotFallbackHistogramaEPareto_DeveProduzirResultadosCorretos()
+        {
+            var prepReal = new PreparacaoService();
+            var profReal = new ProfilingService(prepReal);
+            var statReal = new EstatisticaDescritivaService(prepReal);
+            var sutReal = new ExploracaoService(_configMock.Object, prepReal, profReal, statReal);
+
+            var headers = new[] { "Regiao", "Canal", "Valor" };
+            var rows = new List<dynamic>();
+
+            // Regiao: Sul (6 válidos) e Norte (6 válidos) -> BoxPlot válido!
+            // Canal: Web (6 válidos) e Loja (4 válidos + 2 "Não Identificado") -> BoxPlot cai para N < 5 -> Fallback determinístico para "barras"!
+            // Também cria 3 canais para Pareto: Web, Loja, Parceiro
+            for (int i = 0; i < 6; i++)
+            {
+                rows.Add(new Dictionary<string, object> { ["Regiao"] = "Sul", ["Canal"] = "Web", ["Valor"] = (i + 1) * 100m });
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                rows.Add(new Dictionary<string, object> { ["Regiao"] = "Norte", ["Canal"] = "Loja", ["Valor"] = (i + 1) * 50m });
+            }
+            rows.Add(new Dictionary<string, object> { ["Regiao"] = "Norte", ["Canal"] = "Loja", ["Valor"] = "Não Identificado" });
+            rows.Add(new Dictionary<string, object> { ["Regiao"] = "Norte", ["Canal"] = "Loja", ["Valor"] = "Não Identificado" });
+            rows.Add(new Dictionary<string, object> { ["Regiao"] = "Norte", ["Canal"] = "Parceiro", ["Valor"] = 80m });
+            rows.Add(new Dictionary<string, object> { ["Regiao"] = "Norte", ["Canal"] = "Parceiro", ["Valor"] = 90m });
+
+            var dados = new DadosArquivo.RDadosArquivo(headers, rows);
+            var perfis = profReal.AnalisarColunas(dados);
+
+            var plano = new List<AnaliseSugerida>
+            {
+                new() { titulo_grafico = "BoxPlot Região", tipo_grafico = "boxplot", indice_dimensao = 0, indice_metrica = 2 },
+                new() { titulo_grafico = "BoxPlot Canal (Fallback)", tipo_grafico = "boxplot", indice_dimensao = 1, indice_metrica = 2 },
+                new() { titulo_grafico = "Histograma Valor", tipo_grafico = "histograma", indice_dimensao = null, indice_metrica = 2 },
+                new() { titulo_grafico = "Pareto Canal", tipo_grafico = "pareto", indice_dimensao = 1, indice_metrica = 2 }
+            };
+
+            var resultados = sutReal.ExecutarPlanoAnalise(dados, perfis, plano);
+
+            resultados.Should().HaveCount(4);
+
+            resultados[0].TipoGrafico.Should().Be("boxplot");
+            resultados[0].Metadados.Should().BeOfType<MetadadosBoxPlotDto>();
+            resultados[0].Dados.Should().BeOfType<List<ItemBoxPlotDto>>();
+
+            // Canal teve grupo com < 5 valores válidos -> fallback determinístico para barras!
+            resultados[1].TipoGrafico.Should().Be("barras");
+            resultados[1].Dados.Should().BeOfType<List<ItemGraficoDto>>();
+
+            resultados[2].TipoGrafico.Should().Be("histograma");
+            resultados[2].Metadados.Should().BeOfType<MetadadosHistogramaDto>();
+            resultados[2].Dados.Should().BeOfType<List<BinHistogramaDto>>();
+
+            resultados[3].TipoGrafico.Should().Be("pareto");
+            resultados[3].Metadados.Should().BeOfType<MetadadosParetoDto>();
+            resultados[3].Dados.Should().BeOfType<List<ItemParetoDto>>();
+        }
+
+        [Fact]
+        public void ExecutarPlanoAnalise_QuandoBoxPlotCaiEmFallbackEJaExisteBarrasParaMesmoPar_NaoDeveDuplicarBarras()
+        {
+            var prepReal = new PreparacaoService();
+            var profReal = new ProfilingService(prepReal);
+            var statReal = new EstatisticaDescritivaService(prepReal);
+            var sutReal = new ExploracaoService(_configMock.Object, prepReal, profReal, statReal);
+
+            var headers = new[] { "Canal", "Valor" };
+            var rows = new List<dynamic>();
+            for (int i = 0; i < 6; i++)
+            {
+                rows.Add(new Dictionary<string, object> { ["Canal"] = "Web", ["Valor"] = (i + 1) * 100m });
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                rows.Add(new Dictionary<string, object> { ["Canal"] = "Loja", ["Valor"] = (i + 1) * 50m });
+            }
+            rows.Add(new Dictionary<string, object> { ["Canal"] = "Loja", ["Valor"] = "Não Identificado" });
+            rows.Add(new Dictionary<string, object> { ["Canal"] = "Loja", ["Valor"] = "Não Identificado" });
+
+            var dados = new DadosArquivo.RDadosArquivo(headers, rows);
+            var perfis = profReal.AnalisarColunas(dados);
+
+            var plano = new List<AnaliseSugerida>
+            {
+                new() { titulo_grafico = "Faturamento por Canal", tipo_grafico = "barras", indice_dimensao = 0, indice_metrica = 1 },
+                new() { titulo_grafico = "BoxPlot por Canal", tipo_grafico = "boxplot", indice_dimensao = 0, indice_metrica = 1 }
+            };
+
+            var resultados = sutReal.ExecutarPlanoAnalise(dados, perfis, plano);
+
+            resultados.Should().ContainSingle();
+            resultados[0].TipoGrafico.Should().Be("barras");
+            resultados[0].Titulo.Should().Be("Faturamento por Canal");
         }
     }
 }

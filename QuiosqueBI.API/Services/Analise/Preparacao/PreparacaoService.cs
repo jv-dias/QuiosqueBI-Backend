@@ -1,9 +1,9 @@
 using System.Dynamic;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services.Analise.Preparacao
+namespace CuiDados.API.Services.Analise.Preparacao
 {
     public class PreparacaoService : IPreparacaoService
     {
@@ -113,37 +113,97 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
 
         public decimal ConverterParaDecimal(object? valor)
         {
-            if (valor == null) return 0m;
+            return TentarConverterParaDecimal(valor, out var resultado) ? resultado : 0m;
+        }
+
+        public bool TentarConverterParaDecimal(object? valor, out decimal resultado)
+        {
+            resultado = 0m;
+            if (valor == null) return false;
 
             switch (valor)
             {
                 case decimal m:
-                    return m;
+                    resultado = m;
+                    return true;
                 case int i:
-                    return i;
+                    resultado = i;
+                    return true;
                 case long l:
-                    return l;
-                case double d when !double.IsNaN(d) && !double.IsInfinity(d):
-                    return Convert.ToDecimal(d);
-                case float f when !float.IsNaN(f) && !float.IsInfinity(f):
-                    return Convert.ToDecimal(f);
+                    resultado = l;
+                    return true;
                 case short s:
-                    return s;
+                    resultado = s;
+                    return true;
                 case byte b:
-                    return b;
+                    resultado = b;
+                    return true;
+                case sbyte sb:
+                    resultado = sb;
+                    return true;
+                case uint ui:
+                    resultado = ui;
+                    return true;
+                case ulong ul:
+                    resultado = ul;
+                    return true;
+                case ushort us:
+                    resultado = us;
+                    return true;
+                case double d:
+                    if (double.IsNaN(d) || double.IsInfinity(d))
+                    {
+                        return false;
+                    }
+                    try
+                    {
+                        resultado = Convert.ToDecimal(d);
+                        return true;
+                    }
+                    catch (OverflowException)
+                    {
+                        resultado = 0m;
+                        return false;
+                    }
+                case float f:
+                    if (float.IsNaN(f) || float.IsInfinity(f))
+                    {
+                        return false;
+                    }
+                    try
+                    {
+                        resultado = Convert.ToDecimal(f);
+                        return true;
+                    }
+                    catch (OverflowException)
+                    {
+                        resultado = 0m;
+                        return false;
+                    }
+                case bool:
+                case DateTime:
+                case DateTimeOffset:
+                    return false;
             }
 
             var texto = valor.ToString()?.Replace('\u00A0', ' ').Trim();
-            if (string.IsNullOrWhiteSpace(texto)) return 0m;
+            if (string.IsNullOrWhiteSpace(texto)) return false;
 
-            // Se for o fallback textual padrão, retorna zero
+            // Rejeita o marcador textual padrão de célula ausente sem imputar zero
             if (string.Equals(texto, "Não Identificado", StringComparison.OrdinalIgnoreCase))
             {
-                return 0m;
+                return false;
             }
 
-            // Detectar notação contábil com parênteses: (1.500,00) ou (1500)
+            // Detectar pista de moeda antes da limpeza para resolver separador de milhar único (ex.: "R$ 1.500", "$1,500")
+            var ehMoedaBr = texto.Contains("R$", StringComparison.OrdinalIgnoreCase) ||
+                            texto.Contains("BRL", StringComparison.OrdinalIgnoreCase);
+            var ehMoedaUs = !ehMoedaBr &&
+                            (texto.Contains('$') || texto.Contains("USD", StringComparison.OrdinalIgnoreCase));
+
+            // Detectar notação contábil com parênteses: (1.500,00), (R$ 1.500,50) ou (1500)
             var isNegativo = false;
+            var sinalExplicitoEncontrado = false;
             if (texto.StartsWith("(") && texto.EndsWith(")"))
             {
                 isNegativo = true;
@@ -153,10 +213,12 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
             if (texto.StartsWith("-"))
             {
                 isNegativo = !isNegativo;
+                sinalExplicitoEncontrado = true;
                 texto = texto.Substring(1).Trim();
             }
             else if (texto.StartsWith("+"))
             {
+                sinalExplicitoEncontrado = true;
                 texto = texto.Substring(1).Trim();
             }
 
@@ -171,7 +233,27 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
                 .Replace("USD", "", StringComparison.OrdinalIgnoreCase)
                 .Trim();
 
-            if (string.IsNullOrWhiteSpace(texto)) return 0m;
+            // Também suporta notação contábil após o símbolo de moeda: R$ (1.500,50) ou $ (1,500.50)
+            if (texto.StartsWith("(") && texto.EndsWith(")"))
+            {
+                isNegativo = !isNegativo;
+                texto = texto.Substring(1, texto.Length - 2).Trim();
+            }
+
+            if (!sinalExplicitoEncontrado)
+            {
+                if (texto.StartsWith("-"))
+                {
+                    isNegativo = !isNegativo;
+                    texto = texto.Substring(1).Trim();
+                }
+                else if (texto.StartsWith("+"))
+                {
+                    texto = texto.Substring(1).Trim();
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(texto)) return false;
 
             // Analisar separadores de milhar e decimal
             var temVirgula = texto.Contains(',');
@@ -184,11 +266,13 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
 
                 if (ultimaVirgula > ultimoPonto)
                 {
+                    if (texto.Count(c => c == ',') > 1) return false;
                     // Formato pt-BR: 1.500.000,50 -> remove ponto de milhar e troca vírgula decimal por ponto
                     texto = texto.Replace(".", "").Replace(",", ".");
                 }
                 else
                 {
+                    if (texto.Count(c => c == '.') > 1) return false;
                     // Formato en-US: 1,500,000.50 -> remove vírgula de milhar
                     texto = texto.Replace(",", "");
                 }
@@ -198,7 +282,13 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
                 var totalVirgulas = texto.Count(c => c == ',');
                 if (totalVirgulas > 1)
                 {
+                    if (!Regex.IsMatch(texto, @"^\d{1,3}(,\d{3})+$")) return false;
                     // Múltiplas vírgulas: milhar sem decimal (ex: 1,000,000)
+                    texto = texto.Replace(",", "");
+                }
+                else if (ehMoedaUs && Regex.IsMatch(texto, @"^[1-9]\d{0,2},\d{3}$"))
+                {
+                    // Moeda en-US com milhar sem centavos (ex: $1,500)
                     texto = texto.Replace(",", "");
                 }
                 else
@@ -212,17 +302,25 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
                 var totalPontos = texto.Count(c => c == '.');
                 if (totalPontos > 1)
                 {
+                    if (!Regex.IsMatch(texto, @"^\d{1,3}(\.\d{3})+$")) return false;
                     // Múltiplos pontos: milhar pt-BR (ex: 1.000.000)
+                    texto = texto.Replace(".", "");
+                }
+                else if (ehMoedaBr && Regex.IsMatch(texto, @"^[1-9]\d{0,2}\.\d{3}$"))
+                {
+                    // Moeda pt-BR com milhar sem centavos (ex: R$ 1.500)
                     texto = texto.Replace(".", "");
                 }
             }
 
-            if (decimal.TryParse(texto, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultadoDecimal))
+            const NumberStyles estilo = NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
+            if (decimal.TryParse(texto, estilo, CultureInfo.InvariantCulture, out var resultadoDecimal))
             {
-                return isNegativo ? -resultadoDecimal : resultadoDecimal;
+                resultado = isNegativo ? -resultadoDecimal : resultadoDecimal;
+                return true;
             }
 
-            return 0m;
+            return false;
         }
     }
 }

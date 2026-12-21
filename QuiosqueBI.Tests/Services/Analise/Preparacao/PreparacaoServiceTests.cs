@@ -1,10 +1,10 @@
 using System.Dynamic;
 using AwesomeAssertions;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Preparacao;
 using Xunit;
 
-namespace QuiosqueBI.Tests.Services.Analise.Preparacao
+namespace CuiDados.Tests.Services.Analise.Preparacao
 {
     public class PreparacaoServiceTests
     {
@@ -180,6 +180,72 @@ namespace QuiosqueBI.Tests.Services.Analise.Preparacao
             resultado.Headers[1].Should().Be("Preço Unitário");
             resultado.Headers[2].Should().Be("Coluna_3");
             resultado.Headers[3].Should().Be("Preço Unitário_2");
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("Não Identificado")]
+        [InlineData("NÃO IDENTIFICADO")]
+        [InlineData("texto_aleatorio")]
+        [InlineData("15.03.2025")]
+        [InlineData("R$")]
+        [InlineData("1.2.3")]
+        public void TentarConverterParaDecimal_ComValoresInvalidosOuAusentes_DeveRetornarFalseSemImputarZero(object? valor)
+        {
+            var sucesso = _sut.TentarConverterParaDecimal(valor, out var resultado);
+
+            sucesso.Should().BeFalse();
+            resultado.Should().Be(0m);
+        }
+
+        [Fact]
+        public void TentarConverterParaDecimal_ComDoubleFloatOverflowNaNInfinitoEZeroExplicito_DeveTratarSemExcecao()
+        {
+            _sut.TentarConverterParaDecimal(double.MaxValue, out _).Should().BeFalse();
+            _sut.TentarConverterParaDecimal(double.MinValue, out _).Should().BeFalse();
+            _sut.TentarConverterParaDecimal(double.NaN, out _).Should().BeFalse();
+            _sut.TentarConverterParaDecimal(double.PositiveInfinity, out _).Should().BeFalse();
+            _sut.TentarConverterParaDecimal(float.MaxValue, out _).Should().BeFalse();
+            _sut.TentarConverterParaDecimal(float.NaN, out _).Should().BeFalse();
+            _sut.TentarConverterParaDecimal(true, out _).Should().BeFalse();
+            _sut.TentarConverterParaDecimal(DateTime.UtcNow, out _).Should().BeFalse();
+
+            _sut.TentarConverterParaDecimal("0", out var zeroStr).Should().BeTrue();
+            zeroStr.Should().Be(0m);
+
+            _sut.TentarConverterParaDecimal("R$ 0,00", out var zeroMoeda).Should().BeTrue();
+            zeroMoeda.Should().Be(0m);
+
+            _sut.TentarConverterParaDecimal("R$ -50,25", out var negativoMoeda).Should().BeTrue();
+            negativoMoeda.Should().Be(-50.25m);
+
+            _sut.TentarConverterParaDecimal("1.000.000", out var milharPtBr).Should().BeTrue();
+            milharPtBr.Should().Be(1000000m);
+
+            _sut.TentarConverterParaDecimal("1,000,000", out var milharEnUs).Should().BeTrue();
+            milharEnUs.Should().Be(1000000m);
+
+            _sut.TentarConverterParaDecimal("R$ 1.500", out var moedaBrMilhar).Should().BeTrue();
+            moedaBrMilhar.Should().Be(1500m);
+
+            _sut.TentarConverterParaDecimal("BRL 2.000", out var brlMilhar).Should().BeTrue();
+            brlMilhar.Should().Be(2000m);
+
+            _sut.TentarConverterParaDecimal("$1,500", out var moedaUsMilhar).Should().BeTrue();
+            moedaUsMilhar.Should().Be(1500m);
+
+            _sut.TentarConverterParaDecimal("USD 3,000", out var usdMilhar).Should().BeTrue();
+            usdMilhar.Should().Be(3000m);
+
+            _sut.TentarConverterParaDecimal("R$ (1.500,50)", out var contabilAposMoedaBr).Should().BeTrue();
+            contabilAposMoedaBr.Should().Be(-1500.50m);
+
+            _sut.TentarConverterParaDecimal("$ (1,500.50)", out var contabilAposMoedaUs).Should().BeTrue();
+            contabilAposMoedaUs.Should().Be(-1500.50m);
+
+            _sut.TentarConverterParaDecimal("1e100", out _).Should().BeFalse();
         }
     }
 }

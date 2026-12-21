@@ -1,16 +1,16 @@
-# QuiosqueBI - Backend API
+# CuiDados - Backend API
 
 ![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=c-sharp&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)
 ![Postgres](https://img.shields.io/badge/postgres-%23316192.svg?style=for-the-badge&logo=postgresql&logoColor=white)
 
-Este repositório contém o backend da aplicação **QuiosqueBI**, uma plataforma de análise de dados inteligente. A API foi construída com **.NET 8 (C#)** e é responsável por toda a lógica de negócio, incluindo autenticação de usuários, processamento local de planilhas, integração com IA (apenas metadados) e persistência de dados.
+Este repositório contém o backend da aplicação **CuiDados**, uma plataforma de análise de dados inteligente. A API foi construída com **.NET 8 (C#)** e é responsável por toda a lógica de negócio, incluindo autenticação de usuários, processamento local de planilhas, integração com IA (apenas metadados) e persistência de dados.
 
 ---
 
 > ### Frontend Interativo
 > A interface desta aplicação foi construída com Vue.js 3 e está em um repositório separado.
-> **[Acesse o repositório do Frontend aqui](https://github.com/jv-dias/QuiosqueBI)**
+> **[Acesse o repositório do Frontend aqui](https://github.com/jv-dias/CuiDados)**
 
 ---
 
@@ -44,17 +44,17 @@ O backend segue uma arquitetura em camadas com serviço orquestrador (`AnaliseOr
 
 1. **Clone o repositório:**
    ```sh
-   git clone https://github.com/jv-dias/QuiosqueBI-Backend.git
-   cd QuiosqueBI-Backend
+   git clone https://github.com/jv-dias/CuiDados-Backend.git
+   cd CuiDados-Backend
    ```
 
 2. **Configure o ambiente de desenvolvimento:**
-   Na pasta `QuiosqueBI.API`, crie um arquivo `appsettings.Development.json` (já ignorado pelo Git):
+   Na pasta `CuiDados.API`, crie um arquivo `appsettings.Development.json` (já ignorado pelo Git):
 
    ```json
    {
      "ConnectionStrings": {
-       "DefaultConnection": "Server=localhost;Port=5432;Database=QuiosqueBI_DB;User Id=postgres;Password=sua_senha_aqui;"
+       "DefaultConnection": "Server=localhost;Port=5432;Database=CuiDados_DB;User Id=postgres;Password=sua_senha_aqui;"
      },
      "Gemini": {
        "ApiKey": "SUA_CHAVE_API_DO_GEMINI"
@@ -69,13 +69,13 @@ O backend segue uma arquitetura em camadas com serviço orquestrador (`AnaliseOr
 
 3. **Execute a API:**
    ```sh
-   dotnet run --project QuiosqueBI.API/QuiosqueBI.API.csproj --launch-profile http
+   dotnet run --project CuiDados.API/CuiDados.API.csproj --launch-profile http
    ```
    As migrações do Entity Framework Core e as roles iniciais são aplicadas automaticamente na inicialização. A API ficará acessível em `http://localhost:5159`.
 
 4. **Execute os testes unitários:**
    ```sh
-   dotnet test QuiosqueBI-Backend.sln
+   dotnet test CuiDados-Backend.sln
    ```
 
 ## Destaques da Arquitetura

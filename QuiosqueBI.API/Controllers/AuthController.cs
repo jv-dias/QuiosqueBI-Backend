@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services;
+using CuiDados.API.Models;
+using CuiDados.API.Services;
 
-namespace QuiosqueBI.API.Controllers;
+namespace CuiDados.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]

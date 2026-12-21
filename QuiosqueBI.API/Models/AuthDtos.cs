@@ -1,4 +1,4 @@
-namespace QuiosqueBI.API.Models;
+namespace CuiDados.API.Models;
 
 public record RegisterDto(string Nome, string Sobrenome, string Email, string Password);
 

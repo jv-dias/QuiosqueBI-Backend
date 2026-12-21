@@ -1,4 +1,4 @@
-namespace QuiosqueBI.API.Services.Analise.Exploracao.Profiling
+namespace CuiDados.API.Services.Analise.Exploracao.Profiling
 {
     /// <summary>
     /// Classificação semântica para colunas de dados tabulares.

@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 
-namespace QuiosqueBI.API.Services;
+namespace CuiDados.API.Services;
 
 public class AuthService : IAuthService
 {

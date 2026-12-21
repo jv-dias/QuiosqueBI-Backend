@@ -2,12 +2,12 @@ using AwesomeAssertions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Moq;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services;
+using CuiDados.API.Models;
+using CuiDados.API.Services;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 
-namespace QuiosqueBI.Tests.Services.Auth;
+namespace CuiDados.Tests.Services.Auth;
 
 public class AuthServiceTests
 {
@@ -23,9 +23,9 @@ public class AuthServiceTests
     {
         var configuracoes = new Dictionary<string, string?>
         {
-            { "Jwt:SecretKey", "ChaveSuperSecretaDePeloMenos32BytesParaTokenJwtQuiosqueBI2025!" },
-            { "Jwt:Issuer", "QuiosqueBI-API" },
-            { "Jwt:Audience", "QuiosqueBI-Audience" }
+            { "Jwt:SecretKey", "ChaveSuperSecretaDePeloMenos32BytesParaTokenJwtCuiDados2025!" },
+            { "Jwt:Issuer", "CuiDados-API" },
+            { "Jwt:Audience", "CuiDados-Audience" }
         };
 
         return new ConfigurationBuilder()
@@ -163,8 +163,8 @@ public class AuthServiceTests
         var handler = new JwtSecurityTokenHandler();
         var jwtSecurityToken = handler.ReadJwtToken(resultado.Token);
 
-        jwtSecurityToken.Issuer.Should().Be("QuiosqueBI-API");
-        jwtSecurityToken.Audiences.Should().Contain("QuiosqueBI-Audience");
+        jwtSecurityToken.Issuer.Should().Be("CuiDados-API");
+        jwtSecurityToken.Audiences.Should().Contain("CuiDados-Audience");
         jwtSecurityToken.Claims.First(c => c.Type == ClaimTypes.NameIdentifier).Value.Should().Be("guid-usuario-456");
         jwtSecurityToken.Claims.First(c => c.Type == ClaimTypes.Email).Value.Should().Be(email);
         jwtSecurityToken.Claims.First(c => c.Type == ClaimTypes.Name).Value.Should().Be("Usuario-Valido");

@@ -1,12 +1,12 @@
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Coleta;
-using QuiosqueBI.API.Services.Analise.Exploracao;
-using QuiosqueBI.API.Services.Analise.Persistencia;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Coleta;
+using CuiDados.API.Services.Analise.Exploracao;
+using CuiDados.API.Services.Analise.Persistencia;
+using CuiDados.API.Services.Analise.Preparacao;
 using System.Security.Claims;
 using System.Text.Json;
 
-namespace QuiosqueBI.API.Services.Analise;
+namespace CuiDados.API.Services.Analise;
 
 public class AnaliseOrquestradorService : IAnaliseOrquestradorService
 {

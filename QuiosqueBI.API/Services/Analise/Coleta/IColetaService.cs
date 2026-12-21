@@ -1,6 +1,6 @@
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services.Analise.Coleta
+namespace CuiDados.API.Services.Analise.Coleta
 {
 	public interface IColetaService
 	{

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using QuiosqueBI.API.Data;
+using CuiDados.API.Data;
 
 #nullable disable
 
@@ -25,7 +25,7 @@ namespace api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("QuiosqueBI.API.Models.AnaliseSalva", b =>
+            modelBuilder.Entity("CuiDados.API.Models.AnaliseSalva", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()

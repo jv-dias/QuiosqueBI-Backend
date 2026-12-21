@@ -1,6 +1,6 @@
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services.Analise.Persistencia
+namespace CuiDados.API.Services.Analise.Persistencia
 {
 	public interface IPersistenciaService
 	{

@@ -1,8 +1,8 @@
-using QuiosqueBI.API.Data;
-using QuiosqueBI.API.Models;
+using CuiDados.API.Data;
+using CuiDados.API.Models;
 using Microsoft.EntityFrameworkCore;
 
-namespace QuiosqueBI.API.Services.Analise.Persistencia
+namespace CuiDados.API.Services.Analise.Persistencia
 {
 	public class PersistenciaService : IPersistenciaService
 	{

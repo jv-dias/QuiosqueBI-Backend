@@ -1,6 +1,6 @@
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services.Analise.Preparacao
+namespace CuiDados.API.Services.Analise.Preparacao
 {
     public interface IPreparacaoService
     {
@@ -10,7 +10,14 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
         DadosArquivo.RDadosArquivo PrepararDados(DadosArquivo.RDadosArquivo dadosDoArquivo);
 
         /// <summary>
-        /// Converte com resiliência valores em formato de texto (pt-BR, en-US, monetário, contábil, percentual) para decimal.
+        /// Tenta converter um valor (numérico ou textual em pt-BR, en-US, monetário, contábil ou percentual)
+        /// para decimal sem imputar zero para células vazias, nulas ou inválidas.
+        /// </summary>
+        bool TentarConverterParaDecimal(object? valor, out decimal resultado);
+
+        /// <summary>
+        /// Converte com resiliência valores em formato de texto (pt-BR, en-US, monetário, contábil, percentual) para decimal,
+        /// retornando 0m quando o valor não puder ser interpretado como número.
         /// </summary>
         decimal ConverterParaDecimal(object? valor);
     }
