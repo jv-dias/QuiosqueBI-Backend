@@ -1,7 +1,7 @@
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 using System.Security.Claims;
 
-namespace QuiosqueBI.API.Services.Analise;
+namespace CuiDados.API.Services.Analise;
 
 public interface IAnaliseOrquestradorService
 {

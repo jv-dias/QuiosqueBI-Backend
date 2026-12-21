@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using QuiosqueBI.API.Data;
+using CuiDados.API.Data;
 
 #nullable disable
 
@@ -221,7 +221,7 @@ namespace api.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("QuiosqueBI.API.Models.AnaliseSalva", b =>
+            modelBuilder.Entity("CuiDados.API.Models.AnaliseSalva", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -302,7 +302,7 @@ namespace api.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("QuiosqueBI.API.Models.AnaliseSalva", b =>
+            modelBuilder.Entity("CuiDados.API.Models.AnaliseSalva", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", "User")
                         .WithMany()

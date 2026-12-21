@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise;
 
-namespace QuiosqueBI.API.Controllers;
+namespace CuiDados.API.Controllers;
 
 [Authorize]
 [ApiController]

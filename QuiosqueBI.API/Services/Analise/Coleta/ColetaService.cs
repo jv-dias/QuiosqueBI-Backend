@@ -1,11 +1,11 @@
 using CsvHelper;
 using CsvHelper.Configuration;
 using ExcelDataReader;
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 using System.Dynamic;
 using System.Globalization;
 
-namespace QuiosqueBI.API.Services.Analise.Coleta;
+namespace CuiDados.API.Services.Analise.Coleta;
 
 public class ColetaService : IColetaService
 {

@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.AspNetCore.Identity;
 
-namespace QuiosqueBI.API.Models
+namespace CuiDados.API.Models
 {
     /// <summary>
     /// É o modelo que representa uma análise salva no banco de dados.

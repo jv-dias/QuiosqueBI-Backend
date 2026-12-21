@@ -1,10 +1,10 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
-using QuiosqueBI.API.Data;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Persistencia;
+using CuiDados.API.Data;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Persistencia;
 
-namespace QuiosqueBI.Tests.Services.Analise.Persistencia
+namespace CuiDados.Tests.Services.Analise.Persistencia
 {
     public class PersistenciaServiceTests
     {

@@ -3,12 +3,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Mscc.GenerativeAI;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Exploracao.Estatistica;
-using QuiosqueBI.API.Services.Analise.Exploracao.Profiling;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Exploracao.Estatistica;
+using CuiDados.API.Services.Analise.Exploracao.Profiling;
+using CuiDados.API.Services.Analise.Preparacao;
 
-namespace QuiosqueBI.API.Services.Analise.Exploracao;
+namespace CuiDados.API.Services.Analise.Exploracao;
 
 public class ExploracaoService : IExploracaoService
 {

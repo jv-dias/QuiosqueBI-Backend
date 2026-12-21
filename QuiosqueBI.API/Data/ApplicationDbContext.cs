@@ -2,9 +2,9 @@
 
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Data
+namespace CuiDados.API.Data
 {
     public class ApplicationDbContext : IdentityDbContext
     {

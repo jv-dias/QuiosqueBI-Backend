@@ -1,9 +1,9 @@
 using AwesomeAssertions;
-using QuiosqueBI.API.Services.Analise.Exploracao.Estatistica;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Services.Analise.Exploracao.Estatistica;
+using CuiDados.API.Services.Analise.Preparacao;
 using Xunit;
 
-namespace QuiosqueBI.Tests.Services.Analise.Exploracao.Estatistica;
+namespace CuiDados.Tests.Services.Analise.Exploracao.Estatistica;
 
 public class EstatisticaDescritivaServiceTests
 {

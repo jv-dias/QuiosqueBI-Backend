@@ -1,6 +1,6 @@
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services.Analise.Exploracao.Estatistica;
+namespace CuiDados.API.Services.Analise.Exploracao.Estatistica;
 
 /// <summary>
 /// Contrato do motor estatístico determinístico para cálculo local de BoxPlot, Histograma e Pareto.

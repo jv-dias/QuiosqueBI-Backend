@@ -1,6 +1,6 @@
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services.Analise.Preparacao
+namespace CuiDados.API.Services.Analise.Preparacao
 {
     public interface IPreparacaoService
     {

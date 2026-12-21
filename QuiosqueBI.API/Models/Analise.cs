@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace QuiosqueBI.API.Models;
+namespace CuiDados.API.Models;
 
 // Representa a sugestão de análise retornada pela IA com índices das colunas
 public class AnaliseSugerida

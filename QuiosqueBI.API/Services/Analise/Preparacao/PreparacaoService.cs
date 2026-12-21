@@ -1,9 +1,9 @@
 using System.Dynamic;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services.Analise.Preparacao
+namespace CuiDados.API.Services.Analise.Preparacao
 {
     public class PreparacaoService : IPreparacaoService
     {

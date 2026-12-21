@@ -1,10 +1,10 @@
 using System.Dynamic;
 using AwesomeAssertions;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Preparacao;
 using Xunit;
 
-namespace QuiosqueBI.Tests.Services.Analise.Preparacao
+namespace CuiDados.Tests.Services.Analise.Preparacao
 {
     public class PreparacaoServiceTests
     {

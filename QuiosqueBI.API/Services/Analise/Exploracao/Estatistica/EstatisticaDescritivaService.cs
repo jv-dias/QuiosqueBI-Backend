@@ -1,8 +1,8 @@
 using System.Globalization;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Preparacao;
 
-namespace QuiosqueBI.API.Services.Analise.Exploracao.Estatistica;
+namespace CuiDados.API.Services.Analise.Exploracao.Estatistica;
 
 /// <summary>
 /// Motor estatístico determinístico executado localmente para cálculo de BoxPlot, Histograma e Pareto.

@@ -3,15 +3,15 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using QuiosqueBI.API.Data;
-using QuiosqueBI.API.Services;
-using QuiosqueBI.API.Services.Analise;
-using QuiosqueBI.API.Services.Analise.Coleta;
-using QuiosqueBI.API.Services.Analise.Exploracao;
-using QuiosqueBI.API.Services.Analise.Exploracao.Estatistica;
-using QuiosqueBI.API.Services.Analise.Exploracao.Profiling;
-using QuiosqueBI.API.Services.Analise.Persistencia;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Data;
+using CuiDados.API.Services;
+using CuiDados.API.Services.Analise;
+using CuiDados.API.Services.Analise.Coleta;
+using CuiDados.API.Services.Analise.Exploracao;
+using CuiDados.API.Services.Analise.Exploracao.Estatistica;
+using CuiDados.API.Services.Analise.Exploracao.Profiling;
+using CuiDados.API.Services.Analise.Persistencia;
+using CuiDados.API.Services.Analise.Preparacao;
 
 try
 {
@@ -145,7 +145,7 @@ try
     app.UseAuthorization();
 
     app.MapControllers();
-    app.MapGet("/", () => "API QuiosqueBI funcionando!");
+    app.MapGet("/", () => "API CuiDados funcionando!");
     app.MapGet("/health", () => Results.Ok("Healthy"));
 
     // Migração e criação inicial de roles

@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Preparacao;
 
-namespace QuiosqueBI.API.Services.Analise.Exploracao.Profiling;
+namespace CuiDados.API.Services.Analise.Exploracao.Profiling;
 
 /// <summary>
 /// Serviço responsável por inspecionar colunas tabulares, inferir tipos semânticos,

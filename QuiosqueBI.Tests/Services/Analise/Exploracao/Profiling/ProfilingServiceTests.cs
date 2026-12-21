@@ -1,11 +1,11 @@
 using System.Dynamic;
 using AwesomeAssertions;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Exploracao.Profiling;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Exploracao.Profiling;
+using CuiDados.API.Services.Analise.Preparacao;
 using Xunit;
 
-namespace QuiosqueBI.Tests.Services.Analise.Exploracao.Profiling
+namespace CuiDados.Tests.Services.Analise.Exploracao.Profiling
 {
     public class ProfilingServiceTests
     {

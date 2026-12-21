@@ -1,4 +1,4 @@
-namespace QuiosqueBI.API.Models;
+namespace CuiDados.API.Models;
 
 public class DadosArquivo
 {

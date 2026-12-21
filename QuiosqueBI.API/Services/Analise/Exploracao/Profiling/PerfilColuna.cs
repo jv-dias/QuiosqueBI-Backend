@@ -1,4 +1,4 @@
-namespace QuiosqueBI.API.Services.Analise.Exploracao.Profiling
+namespace CuiDados.API.Services.Analise.Exploracao.Profiling
 {
     /// <summary>
     /// Metadados descritivos, classificação semântica e lista fechada de gráficos elegíveis de uma coluna tabular.

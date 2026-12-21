@@ -2,10 +2,10 @@ using AwesomeAssertions;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Http;
 using Moq;
-using QuiosqueBI.API.Services.Analise.Coleta;
+using CuiDados.API.Services.Analise.Coleta;
 using System.Text;
 
-namespace QuiosqueBI.Tests.Services.Analise.Coleta
+namespace CuiDados.Tests.Services.Analise.Coleta
 {
     public class ColetaServiceTests
     {

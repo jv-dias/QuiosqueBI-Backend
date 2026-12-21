@@ -1,14 +1,14 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Moq;
-using QuiosqueBI.API.Models;
-using QuiosqueBI.API.Services.Analise.Exploracao;
-using QuiosqueBI.API.Services.Analise.Exploracao.Estatistica;
-using QuiosqueBI.API.Services.Analise.Exploracao.Profiling;
-using QuiosqueBI.API.Services.Analise.Preparacao;
+using CuiDados.API.Models;
+using CuiDados.API.Services.Analise.Exploracao;
+using CuiDados.API.Services.Analise.Exploracao.Estatistica;
+using CuiDados.API.Services.Analise.Exploracao.Profiling;
+using CuiDados.API.Services.Analise.Preparacao;
 using Xunit;
 
-namespace QuiosqueBI.Tests.Services.Analise.Exploracao
+namespace CuiDados.Tests.Services.Analise.Exploracao
 {
     public class ExploracaoServiceTests
     {

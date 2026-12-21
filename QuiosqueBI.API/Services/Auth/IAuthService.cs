@@ -1,6 +1,6 @@
-using QuiosqueBI.API.Models;
+using CuiDados.API.Models;
 
-namespace QuiosqueBI.API.Services;
+namespace CuiDados.API.Services;
 
 public interface IAuthService
 {

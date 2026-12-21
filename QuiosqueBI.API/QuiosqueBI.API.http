@@ -1,4 +1,4 @@
-@QuiosqueBI.API_HostAddress = http://localhost:5023
+@CuiDados.API_HostAddress = http://localhost:5023
 
 Accept: application/json
 
