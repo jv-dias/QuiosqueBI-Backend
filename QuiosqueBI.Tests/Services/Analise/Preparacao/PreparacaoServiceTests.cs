@@ -226,6 +226,26 @@ namespace QuiosqueBI.Tests.Services.Analise.Preparacao
 
             _sut.TentarConverterParaDecimal("1,000,000", out var milharEnUs).Should().BeTrue();
             milharEnUs.Should().Be(1000000m);
+
+            _sut.TentarConverterParaDecimal("R$ 1.500", out var moedaBrMilhar).Should().BeTrue();
+            moedaBrMilhar.Should().Be(1500m);
+
+            _sut.TentarConverterParaDecimal("BRL 2.000", out var brlMilhar).Should().BeTrue();
+            brlMilhar.Should().Be(2000m);
+
+            _sut.TentarConverterParaDecimal("$1,500", out var moedaUsMilhar).Should().BeTrue();
+            moedaUsMilhar.Should().Be(1500m);
+
+            _sut.TentarConverterParaDecimal("USD 3,000", out var usdMilhar).Should().BeTrue();
+            usdMilhar.Should().Be(3000m);
+
+            _sut.TentarConverterParaDecimal("R$ (1.500,50)", out var contabilAposMoedaBr).Should().BeTrue();
+            contabilAposMoedaBr.Should().Be(-1500.50m);
+
+            _sut.TentarConverterParaDecimal("$ (1,500.50)", out var contabilAposMoedaUs).Should().BeTrue();
+            contabilAposMoedaUs.Should().Be(-1500.50m);
+
+            _sut.TentarConverterParaDecimal("1e100", out _).Should().BeFalse();
         }
     }
 }

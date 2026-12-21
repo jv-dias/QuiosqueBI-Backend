@@ -258,7 +258,7 @@ public class EstatisticaDescritivaService : IEstatisticaDescritivaService
             decimal limSupArred = Math.Round(limSup, 4);
             decimal percentual = Math.Round(100m * frequencias[b] / n, 2);
 
-            string rotulo = $"{FormatarNumeroRotulo(limInfArred)} – {FormatarNumeroRotulo(limSupArred)}";
+            string rotulo = $"{FormatarNumeroRotulo(limInfArred, larguraBin)} – {FormatarNumeroRotulo(limSupArred, larguraBin)}";
 
             bins.Add(new BinHistogramaDto(
                 LimiteInferior: limInfArred,
@@ -355,7 +355,7 @@ public class EstatisticaDescritivaService : IEstatisticaDescritivaService
             decimal valorAcumuladoAnterior = valorAcumulado;
             valorAcumulado += valor;
 
-            bool ehVital80 = (valorAcumuladoAnterior / totalGeral) < 0.8m;
+            bool ehVital80 = valorAcumuladoAnterior < 0.8m * totalGeral;
             if (ehVital80)
             {
                 quantidadeVitais++;
@@ -463,8 +463,15 @@ public class EstatisticaDescritivaService : IEstatisticaDescritivaService
         }
     }
 
-    private static string FormatarNumeroRotulo(decimal valor)
+    private static string FormatarNumeroRotulo(decimal valor, decimal larguraBin)
     {
-        return Math.Round(valor, 2).ToString("#,##0.##", CulturaPtBr);
+        int casas = larguraBin < 0.01m ? 4 : (larguraBin < 0.1m ? 3 : 2);
+        string formato = casas switch
+        {
+            4 => "#,##0.####",
+            3 => "#,##0.###",
+            _ => "#,##0.##"
+        };
+        return Math.Round(valor, casas).ToString(formato, CulturaPtBr);
     }
 }

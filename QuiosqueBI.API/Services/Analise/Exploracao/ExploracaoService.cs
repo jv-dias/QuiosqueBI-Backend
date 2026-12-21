@@ -65,6 +65,11 @@ public class ExploracaoService : IExploracaoService
         var resultadosFinais = new List<ResultadoGrafico>();
         var recordsList = dadosDoArquivo.Records.ToList();
         var perfisPorIndice = perfilColunas.ToDictionary(p => p.Indice);
+        var combinacoesExecutadas = new HashSet<(string Tipo, int? Dimensao, int Metrica)>();
+        var paresBarrasPlanejados = new HashSet<(int Dimensao, int Metrica)>(
+            planoDeAnalise
+                .Where(a => string.Equals(a.tipo_grafico?.Trim(), "barras", StringComparison.OrdinalIgnoreCase) && a.indice_dimensao.HasValue)
+                .Select(a => (a.indice_dimensao!.Value, a.indice_metrica)));
 
         foreach (var analise in planoDeAnalise)
         {
@@ -73,6 +78,11 @@ public class ExploracaoService : IExploracaoService
 
             if (tipo == "histograma")
             {
+                if (!combinacoesExecutadas.Add(("histograma", null, analise.indice_metrica)))
+                {
+                    continue;
+                }
+
                 var resultadoHistograma = _estatisticaService.CalcularHistograma(recordsList, cabecalhoMetricaReal);
                 if (resultadoHistograma != null)
                 {
@@ -100,6 +110,8 @@ public class ExploracaoService : IExploracaoService
                  perfilDimensao.TipoSemantico == TipoSemanticoColuna.DataTemporal) ||
                 cabecalhoDimensaoReal.ToLowerInvariant().Contains("data");
 
+            var caiuEmFallbackBarras = false;
+
             if (tipo == "boxplot")
             {
                 var resultadoBoxPlot = _estatisticaService.CalcularBoxPlot(
@@ -109,18 +121,22 @@ public class ExploracaoService : IExploracaoService
 
                 if (resultadoBoxPlot != null)
                 {
-                    resultadosFinais.Add(new ResultadoGrafico
+                    if (combinacoesExecutadas.Add(("boxplot", indiceDimensao, analise.indice_metrica)))
                     {
-                        Titulo = analise.titulo_grafico,
-                        TipoGrafico = "boxplot",
-                        Dados = resultadoBoxPlot.Grupos,
-                        Metadados = resultadoBoxPlot.Metadados
-                    });
+                        resultadosFinais.Add(new ResultadoGrafico
+                        {
+                            Titulo = analise.titulo_grafico,
+                            TipoGrafico = "boxplot",
+                            Dados = resultadoBoxPlot.Grupos,
+                            Metadados = resultadoBoxPlot.Metadados
+                        });
+                    }
                     continue;
                 }
 
                 // Fallback determinístico para barras caso algum grupo caia para N < 5 ou restem < 2 grupos
                 tipo = "barras";
+                caiuEmFallbackBarras = true;
             }
             else if (tipo == "pareto")
             {
@@ -131,18 +147,33 @@ public class ExploracaoService : IExploracaoService
 
                 if (resultadoPareto != null)
                 {
-                    resultadosFinais.Add(new ResultadoGrafico
+                    if (combinacoesExecutadas.Add(("pareto", indiceDimensao, analise.indice_metrica)))
                     {
-                        Titulo = analise.titulo_grafico,
-                        TipoGrafico = "pareto",
-                        Dados = resultadoPareto.Itens,
-                        Metadados = resultadoPareto.Metadados
-                    });
+                        resultadosFinais.Add(new ResultadoGrafico
+                        {
+                            Titulo = analise.titulo_grafico,
+                            TipoGrafico = "pareto",
+                            Dados = resultadoPareto.Itens,
+                            Metadados = resultadoPareto.Metadados
+                        });
+                    }
                     continue;
                 }
 
                 // Fallback determinístico para barras caso não haja categorias positivas suficientes
                 tipo = "barras";
+                caiuEmFallbackBarras = true;
+            }
+
+            // Evita duplicar um gráfico de barras idêntico quando o fallback colide com um gráfico de barras já planejado
+            if (caiuEmFallbackBarras && paresBarrasPlanejados.Contains((indiceDimensao, analise.indice_metrica)))
+            {
+                continue;
+            }
+
+            if (!combinacoesExecutadas.Add((tipo, indiceDimensao, analise.indice_metrica)))
+            {
+                continue;
             }
 
             var dadosConsolidados = AgregarEConsolidarDados(

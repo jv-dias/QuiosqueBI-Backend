@@ -314,4 +314,40 @@ public class EstatisticaDescritivaServiceTests
 
         _sut.CalcularPareto(registros, "Prod", "Valor").Should().BeNull();
     }
+
+    [Fact]
+    public void CalcularHistograma_ComMetricasDeBaixaMagnitude_DeveGerarRotulosDistintosSemColapsarEmZero()
+    {
+        var registros = Enumerable.Range(1, 20)
+            .Select(i => (dynamic)new Dictionary<string, object> { ["Taxa"] = i * 0.0005m })
+            .ToList();
+
+        var resultado = _sut.CalcularHistograma(registros, "Taxa");
+
+        resultado.Should().NotBeNull();
+        resultado!.Bins.Select(b => b.Rotulo).Should().OnlyHaveUniqueItems();
+        resultado.Bins.Select(b => b.Rotulo).Should().NotContain("0 – 0");
+        resultado.Bins.Sum(b => b.Frequencia).Should().Be(20);
+    }
+
+    [Fact]
+    public void CalcularPareto_QuandoTodasCategoriasSaoVitais_DeveZerarRestantesESomarCemPorCento()
+    {
+        var registros = new List<dynamic>
+        {
+            new Dictionary<string, object> { ["Prod"] = "A", ["Valor"] = 10m },
+            new Dictionary<string, object> { ["Prod"] = "B", ["Valor"] = 10m },
+            new Dictionary<string, object> { ["Prod"] = "C", ["Valor"] = 10m }
+        };
+
+        var resultado = _sut.CalcularPareto(registros, "Prod", "Valor");
+
+        resultado.Should().NotBeNull();
+        resultado!.Itens.Should().OnlyContain(i => i.EhVital80);
+        resultado.Metadados.QuantidadeVitais80.Should().Be(3);
+        resultado.Metadados.QuantidadeRestantes.Should().Be(0);
+        resultado.Metadados.ValorRestantes.Should().Be(0m);
+        resultado.Metadados.PercentualValorRestantes.Should().Be(0m);
+        resultado.Itens.Last().PercentualAcumulado.Should().Be(100m);
+    }
 }

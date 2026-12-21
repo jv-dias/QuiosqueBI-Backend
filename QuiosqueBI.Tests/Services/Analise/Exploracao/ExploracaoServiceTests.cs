@@ -509,5 +509,42 @@ namespace QuiosqueBI.Tests.Services.Analise.Exploracao
             resultados[3].Metadados.Should().BeOfType<MetadadosParetoDto>();
             resultados[3].Dados.Should().BeOfType<List<ItemParetoDto>>();
         }
+
+        [Fact]
+        public void ExecutarPlanoAnalise_QuandoBoxPlotCaiEmFallbackEJaExisteBarrasParaMesmoPar_NaoDeveDuplicarBarras()
+        {
+            var prepReal = new PreparacaoService();
+            var profReal = new ProfilingService(prepReal);
+            var statReal = new EstatisticaDescritivaService(prepReal);
+            var sutReal = new ExploracaoService(_configMock.Object, prepReal, profReal, statReal);
+
+            var headers = new[] { "Canal", "Valor" };
+            var rows = new List<dynamic>();
+            for (int i = 0; i < 6; i++)
+            {
+                rows.Add(new Dictionary<string, object> { ["Canal"] = "Web", ["Valor"] = (i + 1) * 100m });
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                rows.Add(new Dictionary<string, object> { ["Canal"] = "Loja", ["Valor"] = (i + 1) * 50m });
+            }
+            rows.Add(new Dictionary<string, object> { ["Canal"] = "Loja", ["Valor"] = "Não Identificado" });
+            rows.Add(new Dictionary<string, object> { ["Canal"] = "Loja", ["Valor"] = "Não Identificado" });
+
+            var dados = new DadosArquivo.RDadosArquivo(headers, rows);
+            var perfis = profReal.AnalisarColunas(dados);
+
+            var plano = new List<AnaliseSugerida>
+            {
+                new() { titulo_grafico = "Faturamento por Canal", tipo_grafico = "barras", indice_dimensao = 0, indice_metrica = 1 },
+                new() { titulo_grafico = "BoxPlot por Canal", tipo_grafico = "boxplot", indice_dimensao = 0, indice_metrica = 1 }
+            };
+
+            var resultados = sutReal.ExecutarPlanoAnalise(dados, perfis, plano);
+
+            resultados.Should().ContainSingle();
+            resultados[0].TipoGrafico.Should().Be("barras");
+            resultados[0].Titulo.Should().Be("Faturamento por Canal");
+        }
     }
 }

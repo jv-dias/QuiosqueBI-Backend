@@ -195,7 +195,13 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
                 return false;
             }
 
-            // Detectar notação contábil com parênteses: (1.500,00) ou (1500)
+            // Detectar pista de moeda antes da limpeza para resolver separador de milhar único (ex.: "R$ 1.500", "$1,500")
+            var ehMoedaBr = texto.Contains("R$", StringComparison.OrdinalIgnoreCase) ||
+                            texto.Contains("BRL", StringComparison.OrdinalIgnoreCase);
+            var ehMoedaUs = !ehMoedaBr &&
+                            (texto.Contains('$') || texto.Contains("USD", StringComparison.OrdinalIgnoreCase));
+
+            // Detectar notação contábil com parênteses: (1.500,00), (R$ 1.500,50) ou (1500)
             var isNegativo = false;
             var sinalExplicitoEncontrado = false;
             if (texto.StartsWith("(") && texto.EndsWith(")"))
@@ -226,6 +232,13 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
                 .Replace("BRL", "", StringComparison.OrdinalIgnoreCase)
                 .Replace("USD", "", StringComparison.OrdinalIgnoreCase)
                 .Trim();
+
+            // Também suporta notação contábil após o símbolo de moeda: R$ (1.500,50) ou $ (1,500.50)
+            if (texto.StartsWith("(") && texto.EndsWith(")"))
+            {
+                isNegativo = !isNegativo;
+                texto = texto.Substring(1, texto.Length - 2).Trim();
+            }
 
             if (!sinalExplicitoEncontrado)
             {
@@ -273,6 +286,11 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
                     // Múltiplas vírgulas: milhar sem decimal (ex: 1,000,000)
                     texto = texto.Replace(",", "");
                 }
+                else if (ehMoedaUs && Regex.IsMatch(texto, @"^[1-9]\d{0,2},\d{3}$"))
+                {
+                    // Moeda en-US com milhar sem centavos (ex: $1,500)
+                    texto = texto.Replace(",", "");
+                }
                 else
                 {
                     // Única vírgula: separador decimal pt-BR (ex: 1500,50 ou 12,34)
@@ -286,6 +304,11 @@ namespace QuiosqueBI.API.Services.Analise.Preparacao
                 {
                     if (!Regex.IsMatch(texto, @"^\d{1,3}(\.\d{3})+$")) return false;
                     // Múltiplos pontos: milhar pt-BR (ex: 1.000.000)
+                    texto = texto.Replace(".", "");
+                }
+                else if (ehMoedaBr && Regex.IsMatch(texto, @"^[1-9]\d{0,2}\.\d{3}$"))
+                {
+                    // Moeda pt-BR com milhar sem centavos (ex: R$ 1.500)
                     texto = texto.Replace(".", "");
                 }
             }
