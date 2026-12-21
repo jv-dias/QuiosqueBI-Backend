@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Mscc.GenerativeAI;
 using QuiosqueBI.API.Models;
+using QuiosqueBI.API.Services.Analise.Exploracao.Estatistica;
 using QuiosqueBI.API.Services.Analise.Exploracao.Profiling;
 using QuiosqueBI.API.Services.Analise.Preparacao;
 
@@ -17,18 +18,30 @@ public class ExploracaoService : IExploracaoService
     private const string ModeloGemini = "gemini-3.5-flash-lite";
     private static readonly CultureInfo CulturaPtBr = new("pt-BR");
 
+    private static readonly HashSet<string> TiposBivariadosSuportados = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "barras",
+        "linha",
+        "pizza",
+        "pareto",
+        "boxplot"
+    };
+
     private readonly IConfiguration _configuration;
     private readonly IPreparacaoService _preparacaoService;
     private readonly IProfilingService _profilingService;
+    private readonly IEstatisticaDescritivaService _estatisticaService;
 
     public ExploracaoService(
         IConfiguration configuration,
         IPreparacaoService preparacaoService,
-        IProfilingService profilingService)
+        IProfilingService profilingService,
+        IEstatisticaDescritivaService estatisticaService)
     {
         _configuration = configuration;
         _preparacaoService = preparacaoService;
         _profilingService = profilingService;
+        _estatisticaService = estatisticaService;
     }
 
     public async Task<List<ResultadoGrafico>> GerarInsightsIniciaisAsync(DadosArquivo.RDadosArquivo dadosDoArquivo, string contexto)
@@ -36,36 +49,114 @@ public class ExploracaoService : IExploracaoService
         var perfilColunas = _profilingService.AnalisarColunas(dadosDoArquivo);
 
         var planoDeAnalise = await ObterPlanoDeAnaliseAsync(dadosDoArquivo.Headers, perfilColunas, contexto);
-        var resultadosFinais = new List<ResultadoGrafico>();
-
-        if (planoDeAnalise != null)
+        if (planoDeAnalise == null || planoDeAnalise.Count == 0)
         {
-            var recordsList = dadosDoArquivo.Records.ToList();
-            var perfisPorIndice = perfilColunas.ToDictionary(p => p.Indice);
+            return new List<ResultadoGrafico>();
+        }
 
-            foreach (var analise in planoDeAnalise)
+        return ExecutarPlanoAnalise(dadosDoArquivo, perfilColunas, planoDeAnalise);
+    }
+
+    internal List<ResultadoGrafico> ExecutarPlanoAnalise(
+        DadosArquivo.RDadosArquivo dadosDoArquivo,
+        List<PerfilColuna> perfilColunas,
+        List<AnaliseSugerida> planoDeAnalise)
+    {
+        var resultadosFinais = new List<ResultadoGrafico>();
+        var recordsList = dadosDoArquivo.Records.ToList();
+        var perfisPorIndice = perfilColunas.ToDictionary(p => p.Indice);
+
+        foreach (var analise in planoDeAnalise)
+        {
+            var cabecalhoMetricaReal = dadosDoArquivo.Headers[analise.indice_metrica];
+            var tipo = analise.tipo_grafico?.ToLowerInvariant().Trim() ?? "barras";
+
+            if (tipo == "histograma")
             {
-                var cabecalhoDimensaoReal = dadosDoArquivo.Headers[analise.indice_dimensao];
-                var cabecalhoMetricaReal = dadosDoArquivo.Headers[analise.indice_metrica];
+                var resultadoHistograma = _estatisticaService.CalcularHistograma(recordsList, cabecalhoMetricaReal);
+                if (resultadoHistograma != null)
+                {
+                    resultadosFinais.Add(new ResultadoGrafico
+                    {
+                        Titulo = analise.titulo_grafico,
+                        TipoGrafico = "histograma",
+                        Dados = resultadoHistograma.Bins,
+                        Metadados = resultadoHistograma.Metadados
+                    });
+                }
+                continue;
+            }
 
-                var ehDimensaoTemporal =
-                    (perfisPorIndice.TryGetValue(analise.indice_dimensao, out var perfilDimensao) &&
-                     perfilDimensao.TipoSemantico == TipoSemanticoColuna.DataTemporal) ||
-                    cabecalhoDimensaoReal.ToLowerInvariant().Contains("data");
+            if (!analise.indice_dimensao.HasValue)
+            {
+                continue;
+            }
 
-                var dadosConsolidados = AgregarEConsolidarDados(
+            int indiceDimensao = analise.indice_dimensao.Value;
+            var cabecalhoDimensaoReal = dadosDoArquivo.Headers[indiceDimensao];
+
+            var ehDimensaoTemporal =
+                (perfisPorIndice.TryGetValue(indiceDimensao, out var perfilDimensao) &&
+                 perfilDimensao.TipoSemantico == TipoSemanticoColuna.DataTemporal) ||
+                cabecalhoDimensaoReal.ToLowerInvariant().Contains("data");
+
+            if (tipo == "boxplot")
+            {
+                var resultadoBoxPlot = _estatisticaService.CalcularBoxPlot(
                     recordsList,
                     cabecalhoDimensaoReal,
-                    cabecalhoMetricaReal,
-                    ehDimensaoTemporal);
+                    cabecalhoMetricaReal);
 
-                resultadosFinais.Add(new ResultadoGrafico
+                if (resultadoBoxPlot != null)
                 {
-                    Titulo = analise.titulo_grafico,
-                    TipoGrafico = analise.tipo_grafico,
-                    Dados = dadosConsolidados
-                });
+                    resultadosFinais.Add(new ResultadoGrafico
+                    {
+                        Titulo = analise.titulo_grafico,
+                        TipoGrafico = "boxplot",
+                        Dados = resultadoBoxPlot.Grupos,
+                        Metadados = resultadoBoxPlot.Metadados
+                    });
+                    continue;
+                }
+
+                // Fallback determinístico para barras caso algum grupo caia para N < 5 ou restem < 2 grupos
+                tipo = "barras";
             }
+            else if (tipo == "pareto")
+            {
+                var resultadoPareto = _estatisticaService.CalcularPareto(
+                    recordsList,
+                    cabecalhoDimensaoReal,
+                    cabecalhoMetricaReal);
+
+                if (resultadoPareto != null)
+                {
+                    resultadosFinais.Add(new ResultadoGrafico
+                    {
+                        Titulo = analise.titulo_grafico,
+                        TipoGrafico = "pareto",
+                        Dados = resultadoPareto.Itens,
+                        Metadados = resultadoPareto.Metadados
+                    });
+                    continue;
+                }
+
+                // Fallback determinístico para barras caso não haja categorias positivas suficientes
+                tipo = "barras";
+            }
+
+            var dadosConsolidados = AgregarEConsolidarDados(
+                recordsList,
+                cabecalhoDimensaoReal,
+                cabecalhoMetricaReal,
+                ehDimensaoTemporal);
+
+            resultadosFinais.Add(new ResultadoGrafico
+            {
+                Titulo = analise.titulo_grafico,
+                TipoGrafico = tipo,
+                Dados = dadosConsolidados
+            });
         }
 
         return resultadosFinais;
@@ -200,7 +291,13 @@ public class ExploracaoService : IExploracaoService
                 ? string.Join(", ", perfil.ExemplosAmostra.Select(e => $"\"{e}\""))
                 : "nenhum";
 
-            linhasMetadados.AppendLine($"- Coluna [{perfil.Indice}]: \"{perfil.Nome}\" | Papel: {papelSemantico} | Exemplos: [{exemplosFormatados}]");
+            var graficosElegiveis = ObterGraficosElegiveisEfetivos(perfil);
+            var elegiveisFormatados = graficosElegiveis.Count > 0
+                ? string.Join(", ", graficosElegiveis.Select(g => $"\"{g}\""))
+                : "nenhum";
+
+            linhasMetadados.AppendLine(
+                $"- Coluna [{perfil.Indice}]: \"{perfil.Nome}\" | Papel: {papelSemantico} | Exemplos: [{exemplosFormatados}] | graficos_elegiveis: [{elegiveisFormatados}]");
         }
 
         return $$"""
@@ -214,19 +311,28 @@ public class ExploracaoService : IExploracaoService
                  {{linhasMetadados.ToString().TrimEnd()}}
 
                  DIRETRIZES ANALÍTICAS OBRIGATÓRIAS:
-                 1. REGRA DE OURO (MÉTRICAS): Utilize EXCLUSIVAMENTE colunas de Métrica Numérica (Moeda ou Quantidade) como 'indice_metrica'. NUNCA utilize Identificador, Texto Livre, Texto Categórico ou Data.
-                 2. COMPATIBILIDADE DE GRÁFICOS:
-                    - 'linha': Use preferencialmente quando 'indice_dimensao' for uma coluna Temporal (Data/Período).
-                    - 'pizza': Use apenas para colunas Categóricas com baixa cardinalidade (<= 7 categorias distintas).
-                    - 'barras': Ideal para comparações entre categorias e métricas numéricas.
-                 3. Sugira até 10 análises estratégicas que respondam diretamente ao objetivo do usuário.
+                 1. REGRA DE OURO (MÉTRICAS E DIMENSÕES): Utilize EXCLUSIVAMENTE colunas de Métrica Numérica (Moeda ou Quantidade) como 'indice_metrica'. NUNCA utilize Identificador ou Texto Livre como 'indice_metrica' nem como 'indice_dimensao'.
+                 2. COMPATIBILIDADE ESTRITA (graficos_elegiveis): Escolha 'tipo_grafico' EXCLUSIVAMENTE dentre os tipos listados em 'graficos_elegiveis' da coluna correspondente:
+                    - 'linha': evolução temporal quando 'indice_dimensao' for Dimensão Temporal.
+                    - 'pizza': composição proporcional em Dimensão Categórica com 2 a 7 categorias.
+                    - 'barras': comparação direta entre categorias e métricas numéricas.
+                    - 'pareto': concentração 80/20 e priorização em Dimensão Categórica elegível (3 a 30 categorias).
+                    - 'boxplot': comparação de distribuição, mediana, quartis e outliers entre grupos em Dimensão Categórica elegível (todos os grupos com N >= 5).
+                    - 'histograma': distribuição de frequência univariada de uma Métrica Numérica elegível; defina "indice_dimensao": null e informe apenas 'indice_metrica'.
+                 3. Sugira até 10 análises estratégicas variadas (incluindo gráficos estatísticos elegíveis quando responderem ao objetivo do usuário), sem repetir combinações.
                  4. Retorne EXCLUSIVAMENTE um array JSON válido contendo objetos no formato abaixo (sem texto conversacional antes ou depois):
 
                  [
                    {
                      "titulo_grafico": "Descrição clara e executiva do gráfico",
-                     "tipo_grafico": "barras|linha|pizza",
+                     "tipo_grafico": "barras|linha|pizza|pareto|boxplot",
                      "indice_dimensao": <numero_do_indice_da_dimensao>,
+                     "indice_metrica": <numero_do_indice_da_metrica>
+                   },
+                   {
+                     "titulo_grafico": "Distribuição de frequência da métrica",
+                     "tipo_grafico": "histograma",
+                     "indice_dimensao": null,
                      "indice_metrica": <numero_do_indice_da_metrica>
                    }
                  ]
@@ -247,7 +353,15 @@ public class ExploracaoService : IExploracaoService
         }
 
         var opcoesJson = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        var sugestoesBrutas = JsonSerializer.Deserialize<List<AnaliseSugerida>>(matchJson.Value, opcoesJson);
+        List<AnaliseSugerida>? sugestoesBrutas;
+        try
+        {
+            sugestoesBrutas = JsonSerializer.Deserialize<List<AnaliseSugerida>>(matchJson.Value, opcoesJson);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
 
         if (sugestoesBrutas == null || sugestoesBrutas.Count == 0)
         {
@@ -257,27 +371,85 @@ public class ExploracaoService : IExploracaoService
         var totalColunas = headers.Length;
         var colunasPorIndice = perfilColunas.ToDictionary(p => p.Indice);
         var sugestoesValidadas = new List<AnaliseSugerida>();
+        var combinacoesVistas = new HashSet<(string Tipo, int? Dimensao, int Metrica)>();
 
         foreach (var analise in sugestoesBrutas)
         {
-            if (analise.indice_dimensao < 0 || analise.indice_dimensao >= totalColunas ||
-                analise.indice_metrica < 0 || analise.indice_metrica >= totalColunas)
+            if (analise.indice_metrica < 0 || analise.indice_metrica >= totalColunas)
             {
                 continue;
             }
 
             // Rejeita qualquer métrica que não seja estritamente numérica (Moeda ou Quantidade)
-            if (colunasPorIndice.TryGetValue(analise.indice_metrica, out var perfilMetrica) &&
-                perfilMetrica.TipoSemantico != TipoSemanticoColuna.NumericoMonetario &&
-                perfilMetrica.TipoSemantico != TipoSemanticoColuna.NumericoQuantidade)
+            if (!colunasPorIndice.TryGetValue(analise.indice_metrica, out var perfilMetrica) ||
+                (perfilMetrica.TipoSemantico != TipoSemanticoColuna.NumericoMonetario &&
+                 perfilMetrica.TipoSemantico != TipoSemanticoColuna.NumericoQuantidade))
             {
                 continue;
             }
 
             var tipoNormalizado = analise.tipo_grafico?.ToLowerInvariant().Trim();
-            analise.tipo_grafico = tipoNormalizado is "barras" or "linha" or "pizza"
-                ? tipoNormalizado
-                : "barras";
+
+            if (tipoNormalizado == "histograma")
+            {
+                var elegiveisMetrica = ObterGraficosElegiveisEfetivos(perfilMetrica);
+                if (!elegiveisMetrica.Contains("histograma", StringComparer.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                analise.tipo_grafico = "histograma";
+                analise.indice_dimensao = null;
+            }
+            else
+            {
+                if (!analise.indice_dimensao.HasValue ||
+                    analise.indice_dimensao.Value < 0 ||
+                    analise.indice_dimensao.Value >= totalColunas ||
+                    analise.indice_dimensao.Value == analise.indice_metrica)
+                {
+                    continue;
+                }
+
+                if (!colunasPorIndice.TryGetValue(analise.indice_dimensao.Value, out var perfilDimensao))
+                {
+                    continue;
+                }
+
+                // Rejeita Identificador e Texto Livre como dimensão de agrupamento
+                if (perfilDimensao.TipoSemantico == TipoSemanticoColuna.TextoIdentificador ||
+                    perfilDimensao.TipoSemantico == TipoSemanticoColuna.TextoLivre)
+                {
+                    continue;
+                }
+
+                var elegiveisDimensao = ObterGraficosElegiveisEfetivos(perfilDimensao);
+                if (elegiveisDimensao.Count == 0)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(tipoNormalizado) &&
+                    TiposBivariadosSuportados.Contains(tipoNormalizado) &&
+                    elegiveisDimensao.Contains(tipoNormalizado, StringComparer.OrdinalIgnoreCase))
+                {
+                    analise.tipo_grafico = tipoNormalizado;
+                }
+                else if (elegiveisDimensao.Contains("barras", StringComparer.OrdinalIgnoreCase))
+                {
+                    analise.tipo_grafico = "barras";
+                }
+                else
+                {
+                    continue;
+                }
+            }
+
+            var chave = (analise.tipo_grafico!, analise.indice_dimensao, analise.indice_metrica);
+            if (!combinacoesVistas.Add(chave))
+            {
+                continue;
+            }
 
             sugestoesValidadas.Add(analise);
 
@@ -288,6 +460,39 @@ public class ExploracaoService : IExploracaoService
         }
 
         return sugestoesValidadas.Count > 0 ? sugestoesValidadas : null;
+    }
+
+    private static List<string> ObterGraficosElegiveisEfetivos(PerfilColuna perfil)
+    {
+        if (perfil.GraficosElegiveis != null)
+        {
+            return perfil.GraficosElegiveis;
+        }
+
+        int card = perfil.CardinalidadePopulacao > 0 ? perfil.CardinalidadePopulacao : perfil.CardinalidadeAmostra;
+
+        return perfil.TipoSemantico switch
+        {
+            TipoSemanticoColuna.TextoIdentificador => new List<string>(),
+            TipoSemanticoColuna.TextoLivre => new List<string>(),
+            TipoSemanticoColuna.DataTemporal => card > 0
+                ? new List<string> { "linha", "barras" }
+                : new List<string>(),
+            TipoSemanticoColuna.TextoCategoria => MontarElegiveisCategoricosFallback(card),
+            TipoSemanticoColuna.NumericoMonetario or TipoSemanticoColuna.NumericoQuantidade => card >= 2
+                ? new List<string> { "histograma" }
+                : new List<string>(),
+            _ => new List<string>()
+        };
+    }
+
+    private static List<string> MontarElegiveisCategoricosFallback(int cardinalidade)
+    {
+        var lista = new List<string>();
+        if (cardinalidade >= 1) lista.Add("barras");
+        if (cardinalidade >= 2 && cardinalidade <= 7) lista.Add("pizza");
+        if (cardinalidade >= 3 && cardinalidade <= 30) lista.Add("pareto");
+        return lista;
     }
 
     private static DateTime? TentarConverterParaData(object? valorCategoria)

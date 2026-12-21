@@ -232,5 +232,101 @@ namespace QuiosqueBI.Tests.Services.Analise.Exploracao.Profiling
             perfis.First(p => p.Nome == "nome_cliente").ExemplosAmostra.Should().ContainSingle().Which.Should().Be("[Anonimizado LGPD]");
             perfis.First(p => p.Nome == "Valor").TipoSemantico.Should().Be(TipoSemanticoColuna.NumericoMonetario);
         }
+
+        [Fact]
+        public void AnalisarColunas_ComPontoDeMilharPtBrVsDecimal_DeveDiferenciarQuantidadeDeMonetario()
+        {
+            var headers = new[] { "Unidades", "Taxa_Frac", "Peso_Apos_50" };
+            var rows = new List<dynamic>();
+
+            for (int i = 0; i < 80; i++)
+            {
+                dynamic r = new ExpandoObject();
+                var d = (IDictionary<string, object>)r;
+                d["Unidades"] = i % 2 == 0 ? "1.000" : "2.500";
+                d["Taxa_Frac"] = "0.125";
+                // Primeiras 55 linhas são inteiras; apenas linhas 55..79 têm vírgula decimal (valida remoção do .Take(50))
+                d["Peso_Apos_50"] = i < 55 ? "10" : "10,50";
+                rows.Add(r);
+            }
+
+            var perfis = _sut.AnalisarColunas(new DadosArquivo.RDadosArquivo(headers, rows));
+
+            perfis.First(p => p.Nome == "Unidades").TipoSemantico.Should().Be(TipoSemanticoColuna.NumericoQuantidade);
+            perfis.First(p => p.Nome == "Taxa_Frac").TipoSemantico.Should().Be(TipoSemanticoColuna.NumericoMonetario);
+            perfis.First(p => p.Nome == "Peso_Apos_50").TipoSemantico.Should().Be(TipoSemanticoColuna.NumericoMonetario);
+        }
+
+        [Fact]
+        public void AnalisarColunas_ElegibilidadeGraficosSobreCemPorCentoPopulacao_DeveAplicarRegrasEstritas()
+        {
+            var headers = new[]
+            {
+                "Cod_Id",
+                "Obs_Livre",
+                "Data_Ref",
+                "Cat_Elegivel_Box",
+                "Cat_Grupo_Pequeno",
+                "Cat_Dez_Grupos",
+                "Cat_Quinze_Grupos",
+                "Metrica_Constante",
+                "Metrica_Valida"
+            };
+
+            var rows = new List<dynamic>();
+            // 150 linhas: suficiente para testar todas as faixas de cardinalidade
+            for (int i = 0; i < 150; i++)
+            {
+                dynamic r = new ExpandoObject();
+                var d = (IDictionary<string, object>)r;
+                d["Cod_Id"] = $"ID-{i:D4}";
+                d["Obs_Livre"] = "Texto narrativo bastante extenso para garantir classificação como texto livre não agrupável na análise.";
+                d["Data_Ref"] = new DateTime(2025, 1, 1).AddDays(i % 30).ToString("yyyy-MM-dd");
+                d["Cat_Elegivel_Box"] = $"Regiao_{i % 4}"; // 4 grupos, ~37 cada (>= 5)
+                // 3 grupos grandes + 1 grupo raro com exatamente 4 ocorrências (< 5) -> proíbe boxplot!
+                d["Cat_Grupo_Pequeno"] = i < 4 ? "Raro" : $"Comum_{i % 3}";
+                d["Cat_Dez_Grupos"] = $"Depto_{i % 10}"; // 10 grupos, 15 cada -> sem pizza (>7), com pareto e boxplot
+                d["Cat_Quinze_Grupos"] = $"Sku_{i % 15}"; // 15 grupos, 10 cada -> sem pizza e sem boxplot (>12), com pareto
+                d["Metrica_Constante"] = "100,00"; // min == max -> sem histograma
+                d["Metrica_Valida"] = $"R$ {(i + 1) * 10},00"; // n=150 >= 10, min < max -> histograma
+                rows.Add(r);
+            }
+
+            var perfis = _sut.AnalisarColunas(new DadosArquivo.RDadosArquivo(headers, rows));
+
+            perfis.First(p => p.Nome == "Cod_Id").GraficosElegiveis.Should().BeEmpty();
+            perfis.First(p => p.Nome == "Obs_Livre").GraficosElegiveis.Should().BeEmpty();
+            perfis.First(p => p.Nome == "Data_Ref").GraficosElegiveis.Should().Equal("linha", "barras");
+            perfis.First(p => p.Nome == "Cat_Elegivel_Box").GraficosElegiveis.Should().Equal("barras", "pizza", "pareto", "boxplot");
+            perfis.First(p => p.Nome == "Cat_Grupo_Pequeno").GraficosElegiveis.Should().Equal("barras", "pizza", "pareto");
+            perfis.First(p => p.Nome == "Cat_Dez_Grupos").GraficosElegiveis.Should().Equal("barras", "pareto", "boxplot");
+            perfis.First(p => p.Nome == "Cat_Quinze_Grupos").GraficosElegiveis.Should().Equal("barras", "pareto");
+            perfis.First(p => p.Nome == "Metrica_Constante").GraficosElegiveis.Should().BeEmpty();
+            perfis.First(p => p.Nome == "Metrica_Valida").GraficosElegiveis.Should().Equal("histograma");
+        }
+
+        [Fact]
+        public void AnalisarColunas_BaseComAmostragem_DeveDetectarGrupoRaroNaPopulacaoParaBoxPlot()
+        {
+            // 600 linhas -> amostra sistemática de 235 linhas (passo = 2, índices pares).
+            // Inserimos 2 ocorrências de "GrupoRaro" em índices ímpares (fora da amostra!) para provar varredura em 100% da população.
+            var headers = new[] { "Categoria", "Valor" };
+            var rows = new List<dynamic>(600);
+            for (int i = 0; i < 600; i++)
+            {
+                dynamic r = new ExpandoObject();
+                var d = (IDictionary<string, object>)r;
+                d["Categoria"] = (i == 1 || i == 3) ? "GrupoRaro" : $"Cat_{i % 3}";
+                d["Valor"] = (i + 1).ToString();
+                rows.Add(r);
+            }
+
+            var perfis = _sut.AnalisarColunas(new DadosArquivo.RDadosArquivo(headers, rows));
+            var pCat = perfis.First(p => p.Nome == "Categoria");
+
+            pCat.CardinalidadePopulacao.Should().Be(4);
+            pCat.GraficosElegiveis.Should().NotContain("boxplot");
+            pCat.GraficosElegiveis.Should().Contain("barras");
+        }
     }
 }

@@ -8,6 +8,7 @@ using QuiosqueBI.API.Services;
 using QuiosqueBI.API.Services.Analise;
 using QuiosqueBI.API.Services.Analise.Coleta;
 using QuiosqueBI.API.Services.Analise.Exploracao;
+using QuiosqueBI.API.Services.Analise.Exploracao.Estatistica;
 using QuiosqueBI.API.Services.Analise.Exploracao.Profiling;
 using QuiosqueBI.API.Services.Analise.Persistencia;
 using QuiosqueBI.API.Services.Analise.Preparacao;
@@ -27,6 +28,7 @@ try
     builder.Services.AddScoped<IColetaService, ColetaService>();
     builder.Services.AddScoped<IPreparacaoService, PreparacaoService>();
     builder.Services.AddScoped<IProfilingService, ProfilingService>();
+    builder.Services.AddScoped<IEstatisticaDescritivaService, EstatisticaDescritivaService>();
     builder.Services.AddScoped<IExploracaoService, ExploracaoService>();
     builder.Services.AddScoped<IPersistenciaService, PersistenciaService>();
 

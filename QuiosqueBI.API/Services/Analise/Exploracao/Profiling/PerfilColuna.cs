@@ -1,7 +1,7 @@
 namespace QuiosqueBI.API.Services.Analise.Exploracao.Profiling
 {
     /// <summary>
-    /// Metadados descritivos e classificação semântica de uma coluna tabular.
+    /// Metadados descritivos, classificação semântica e lista fechada de gráficos elegíveis de uma coluna tabular.
     /// </summary>
     public record PerfilColuna(
         int Indice,
@@ -11,6 +11,8 @@ namespace QuiosqueBI.API.Services.Analise.Exploracao.Profiling
         double TaxaUnicidade,
         List<string> ExemplosAmostra,
         bool EhMetricaSugerida,
-        bool EhDimensaoSugerida
+        bool EhDimensaoSugerida,
+        int CardinalidadePopulacao = 0,
+        List<string>? GraficosElegiveis = null
     );
 }

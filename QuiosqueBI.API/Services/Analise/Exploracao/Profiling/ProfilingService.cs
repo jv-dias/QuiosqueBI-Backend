@@ -39,7 +39,9 @@ public class ProfilingService : IProfilingService
                 TaxaUnicidade: 0.0,
                 ExemplosAmostra: new List<string>(),
                 EhMetricaSugerida: false,
-                EhDimensaoSugerida: true
+                EhDimensaoSugerida: true,
+                CardinalidadePopulacao: 0,
+                GraficosElegiveis: new List<string>()
             )).ToList();
         }
 
@@ -62,6 +64,11 @@ public class ProfilingService : IProfilingService
             var tipoSemantico = InferirTipoSemantico(nomeColuna, valoresAmostra, taxaUnicidade, cardinalidade);
             var exemplos = ObterExemplosAnonimizados(nomeColuna, tipoSemantico, valoresDistintos);
 
+            var (cardinalidadePopulacao, graficosElegiveis) = CalcularElegibilidadePopulacional(
+                recordsList,
+                nomeColuna,
+                tipoSemantico);
+
             bool ehMetrica = tipoSemantico == TipoSemanticoColuna.NumericoMonetario || tipoSemantico == TipoSemanticoColuna.NumericoQuantidade;
             bool ehDimensao = tipoSemantico == TipoSemanticoColuna.TextoCategoria || tipoSemantico == TipoSemanticoColuna.DataTemporal;
 
@@ -73,11 +80,131 @@ public class ProfilingService : IProfilingService
                 TaxaUnicidade: Math.Round(taxaUnicidade, 4),
                 ExemplosAmostra: exemplos,
                 EhMetricaSugerida: ehMetrica,
-                EhDimensaoSugerida: ehDimensao
+                EhDimensaoSugerida: ehDimensao,
+                CardinalidadePopulacao: cardinalidadePopulacao,
+                GraficosElegiveis: graficosElegiveis
             ));
         }
 
         return perfis;
+    }
+
+    private (int CardinalidadePopulacao, List<string> GraficosElegiveis) CalcularElegibilidadePopulacional(
+        List<IDictionary<string, object>> recordsList,
+        string nomeColuna,
+        TipoSemanticoColuna tipoSemantico)
+    {
+        switch (tipoSemantico)
+        {
+            case TipoSemanticoColuna.TextoIdentificador:
+            case TipoSemanticoColuna.TextoLivre:
+            {
+                var distintos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var registro in recordsList)
+                {
+                    if (registro.TryGetValue(nomeColuna, out var valor) && valor != null)
+                    {
+                        var texto = valor.ToString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(texto) &&
+                            !string.Equals(texto, "Não Identificado", StringComparison.OrdinalIgnoreCase))
+                        {
+                            distintos.Add(texto);
+                        }
+                    }
+                }
+                return (distintos.Count, new List<string>());
+            }
+
+            case TipoSemanticoColuna.DataTemporal:
+            {
+                var distintos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var registro in recordsList)
+                {
+                    if (registro.TryGetValue(nomeColuna, out var valor) && valor != null)
+                    {
+                        var texto = valor.ToString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(texto) &&
+                            !string.Equals(texto, "Não Identificado", StringComparison.OrdinalIgnoreCase))
+                        {
+                            distintos.Add(texto);
+                        }
+                    }
+                }
+
+                var elegiveis = distintos.Count > 0
+                    ? new List<string> { "linha", "barras" }
+                    : new List<string>();
+                return (distintos.Count, elegiveis);
+            }
+
+            case TipoSemanticoColuna.TextoCategoria:
+            {
+                var contagemGrupos = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                foreach (var registro in recordsList)
+                {
+                    if (registro.TryGetValue(nomeColuna, out var valor) && valor != null)
+                    {
+                        var texto = valor.ToString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(texto) &&
+                            !string.Equals(texto, "Não Identificado", StringComparison.OrdinalIgnoreCase))
+                        {
+                            contagemGrupos[texto] = contagemGrupos.TryGetValue(texto, out var atual) ? atual + 1 : 1;
+                        }
+                    }
+                }
+
+                int card = contagemGrupos.Count;
+                var elegiveis = new List<string>();
+                if (card >= 1)
+                {
+                    elegiveis.Add("barras");
+                }
+                if (card >= 2 && card <= 7)
+                {
+                    elegiveis.Add("pizza");
+                }
+                if (card >= 3 && card <= 30)
+                {
+                    elegiveis.Add("pareto");
+                }
+                if (card >= 2 && card <= 12 && contagemGrupos.Values.All(n => n >= 5))
+                {
+                    elegiveis.Add("boxplot");
+                }
+
+                return (card, elegiveis);
+            }
+
+            case TipoSemanticoColuna.NumericoMonetario:
+            case TipoSemanticoColuna.NumericoQuantidade:
+            {
+                int nValidos = 0;
+                decimal minimo = decimal.MaxValue;
+                decimal maximo = decimal.MinValue;
+                var distintos = new HashSet<decimal>();
+
+                foreach (var registro in recordsList)
+                {
+                    if (registro.TryGetValue(nomeColuna, out var valor) &&
+                        _preparacaoService.TentarConverterParaDecimal(valor, out var numero))
+                    {
+                        nValidos++;
+                        distintos.Add(numero);
+                        if (numero < minimo) minimo = numero;
+                        if (numero > maximo) maximo = numero;
+                    }
+                }
+
+                var elegiveis = (nValidos >= 10 && minimo < maximo)
+                    ? new List<string> { "histograma" }
+                    : new List<string>();
+
+                return (distintos.Count, elegiveis);
+            }
+
+            default:
+                return (0, new List<string>());
+        }
     }
 
     /// <summary>
@@ -162,17 +289,18 @@ public class ProfilingService : IProfilingService
 
         if (valores.Count == 0) return pistaNoNome;
 
+        var culturaPtBr = new CultureInfo("pt-BR");
         int conversoesValidas = 0;
-        foreach (var v in valores.Take(50))
+        foreach (var v in valores)
         {
-            if (DateTime.TryParse(v, new CultureInfo("pt-BR"), DateTimeStyles.None, out _) ||
+            if (DateTime.TryParse(v, culturaPtBr, DateTimeStyles.None, out _) ||
                 DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             {
                 conversoesValidas++;
             }
         }
 
-        double taxaConversao = (double)conversoesValidas / Math.Min(valores.Count, 50);
+        double taxaConversao = (double)conversoesValidas / valores.Count;
         return (pistaNoNome && taxaConversao > 0.4) || taxaConversao > 0.75;
     }
 
@@ -220,34 +348,47 @@ public class ProfilingService : IProfilingService
         temCasasDecimais = false;
         temSimboloMoeda = false;
 
-        int totalAmostrado = Math.Min(valores.Count, 50);
+        if (valores.Count == 0) return false;
+
         int validos = 0;
 
-        foreach (var v in valores.Take(totalAmostrado))
+        foreach (var v in valores)
         {
-            if (v.Contains("R$", StringComparison.OrdinalIgnoreCase) || v.Contains('$') || v.Contains('€'))
+            if (!_preparacaoService.TentarConverterParaDecimal(v, out _))
+            {
+                continue;
+            }
+
+            validos++;
+
+            if (v.Contains("R$", StringComparison.OrdinalIgnoreCase) || v.Contains('$') || v.Contains('€') || v.Contains('£'))
             {
                 temSimboloMoeda = true;
             }
 
-            if (v.Contains(',') || (v.Contains('.') && !Regex.IsMatch(v, @"^\d{1,2}\.\d{1,2}\.\d{2,4}$")))
+            var limpo = v.Replace("R$", "", StringComparison.OrdinalIgnoreCase)
+                         .Replace("BRL", "", StringComparison.OrdinalIgnoreCase)
+                         .Replace("USD", "", StringComparison.OrdinalIgnoreCase)
+                         .Replace("$", "")
+                         .Replace("€", "")
+                         .Replace("£", "")
+                         .Replace("%", "")
+                         .Replace("(", "")
+                         .Replace(")", "")
+                         .Replace("+", "")
+                         .Replace("-", "")
+                         .Trim();
+
+            var ehMilharPtBr = Regex.IsMatch(limpo, @"^[1-9]\d{0,2}(\.\d{3})+$");
+            var ehMilharEnUs = Regex.IsMatch(limpo, @"^[1-9]\d{0,2}(,\d{3}){2,}$");
+
+            if (!ehMilharPtBr && !ehMilharEnUs && (limpo.Contains(',') || limpo.Contains('.')))
             {
                 temCasasDecimais = true;
             }
-
-            var valorDecimal = _preparacaoService.ConverterParaDecimal(v);
-            var limpo = v.Replace("R$", "", StringComparison.OrdinalIgnoreCase)
-                         .Replace("$", "")
-                         .Replace("€", "")
-                         .Trim();
-
-            if (valorDecimal != 0m || Regex.IsMatch(limpo, @"^-?0([.,]0+)?$"))
-            {
-                validos++;
-            }
         }
 
-        return (double)validos / totalAmostrado >= 0.75;
+        return (double)validos / valores.Count >= 0.75;
     }
 
     private static bool ContemTermoFinanceiro(string nomeNormalizado)
